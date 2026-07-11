@@ -6,6 +6,9 @@ seed-pdfs/
 # Go-Build-Artefakte
 backend/piano
 
+# Secrets (Cloudflare-Tunnel-Token etc.)
+.env
+
 # Sonstiges
 *.log
 .DS_Store

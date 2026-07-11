@@ -36,6 +36,29 @@ Beispiel-Einträgen in die DB eingespielt. Danach lebt alles in der DB
 - **Kategorien sind frei erweiterbar**: im Formular eine neue Kategorie samt
   Farbe anlegen. Suche, Filter (Kategorie & Besitz) und Sortierung inklusive.
 
+## Hosten unter piano.offlinebot.xyz (Cloudflare Tunnel)
+
+Kein Portforwarding nötig – der `cloudflared`-Container verbindet sich raus zu
+Cloudflare, HTTPS macht Cloudflare.
+
+1. In **Cloudflare Zero Trust → Networks → Tunnels** einen Tunnel anlegen
+   (Connector: *Docker*) und den **Token** kopieren.
+2. Token hinterlegen:
+   ```bash
+   cp .env.example .env      # dann CLOUDFLARE_TUNNEL_TOKEN=... eintragen
+   ```
+3. Im Tunnel eine **Public Hostname** anlegen:
+   - Subdomain/Domain: `piano.offlinebot.xyz`
+   - Service: **HTTP** → `http://web:3000`
+     (intern im Compose-Netz; **nicht** 8567 – das ist nur der lokale Host-Port)
+4. Starten – inklusive Tunnel:
+   ```bash
+   docker compose --profile tunnel up -d --build
+   ```
+
+Ohne `--profile tunnel` startet alles wie gehabt lokal (nur `:8567`), der
+Tunnel-Container bleibt aus.
+
 ## API (kurz)
 
 | Methode | Pfad                     | Zweck                                   |

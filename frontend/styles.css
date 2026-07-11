@@ -817,3 +817,162 @@ body.gated main { display: none; }
 .admin-role { color: var(--accent); }
 .admin-acts { display: flex; gap: 6px; flex: none; }
 .admin-acts .btn { padding: 6px 10px; font-size: 0.85rem; }
+
+/* ===================================================================
+ *  Redesign: volle Breite, linke Filter-Leiste, größere Karten
+ * =================================================================== */
+
+/* Topbar & Layout füllen die ganze Breite */
+.topbar-inner { max-width: none; }
+
+.layout {
+  display: flex;
+  align-items: flex-start;
+  gap: 22px;
+  padding: 22px 26px;
+}
+main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
+
+/* ---- Linke Seitenleiste (Ansicht + Kategorie-Filter) ---- */
+.sidebar {
+  flex: 0 0 210px;
+  position: sticky;
+  top: 74px;
+  align-self: flex-start;
+}
+.side-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 20px;
+}
+.side-section { }
+.side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text-dim);
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin: 0 6px 10px;
+}
+.side-reset {
+  background: none; border: 0; color: var(--accent);
+  font-size: 0.76rem; cursor: pointer; text-transform: none; letter-spacing: 0;
+}
+.side-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+
+.side-item {
+  --c: var(--accent);
+  width: 100%;
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: 0.93rem;
+  text-align: left;
+  transition: background 0.12s, color 0.12s;
+}
+.side-item:hover { background: var(--bg-elev); color: var(--text); }
+.side-item.active { background: var(--bg-elev-2); color: var(--text); }
+
+/* Kategorien: nur ausgewählte werden farbig */
+.cat-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--text-dim); flex: none; }
+.cat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-item.active {
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 14%, transparent);
+  border-color: color-mix(in srgb, var(--c) 40%, transparent);
+}
+.cat-item.active .cat-dot { background: var(--c); }
+
+@media (max-width: 760px) {
+  .layout { flex-direction: column; padding: 12px; gap: 12px; }
+  .sidebar { position: static; flex: none; width: 100%; }
+  .side-nav { flex-direction: row; flex-wrap: wrap; margin-bottom: 10px; }
+  .side-list { flex-direction: row; flex-wrap: wrap; }
+  .side-item { width: auto; }
+}
+
+/* ---- Grid & Karten: größer, füllen die Breite ---- */
+.grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+@media (min-width: 640px) { .grid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); } }
+
+.card { min-height: 150px; }
+.card-body { padding: 16px 16px 10px; flex: 1 1 auto; display: flex; flex-direction: column; gap: 10px; }
+.card-title { font-size: 1.05rem; font-weight: 600; line-height: 1.25; color: var(--text); }
+.card-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+.card-actions { display: flex; gap: 8px; padding: 0 14px 14px; align-items: center; }
+
+/* Nicht vorhandene Noten: ausgegraut statt rot */
+.card.dim { opacity: 0.5; }
+.card.dim:hover { opacity: 0.8; border-color: var(--border); box-shadow: none; }
+
+.tag {
+  --c: var(--accent);
+  font-size: 0.72rem;
+  padding: 2px 9px;
+  border-radius: 999px;
+  color: color-mix(in srgb, var(--c) 82%, #fff);
+  background: color-mix(in srgb, var(--c) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+}
+
+/* Icon-Aktionen auf den Karten */
+.act-btn {
+  width: 42px; height: 42px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border); border-radius: 12px;
+  background: var(--bg-elev-2); color: var(--text); cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, transform 0.05s;
+}
+.act-btn:hover { transform: translateY(-1px); }
+.act-btn:active { transform: scale(0.95); }
+.act-btn svg { display: block; }
+.play-btn { border-radius: 50%; background: var(--accent-strong); border-color: var(--accent-strong); color: #fff; padding-left: 2px; }
+.play-btn:hover { background: var(--accent); }
+.yt-btn { background: #ff0000; border-color: #ff0000; color: #fff; }
+.yt-btn:hover { background: #e60000; }
+.lock-btn:hover { border-color: var(--accent); }
+.restore-btn:hover { border-color: #3fb950; color: #3fb950; }
+
+/* Modal-Schließen-Icon */
+.icon-btn {
+  width: 36px; height: 36px; flex: none;
+  border: 1px solid var(--border); border-radius: 9px;
+  background: transparent; color: var(--text); cursor: pointer;
+  font-size: 1rem; line-height: 1;
+}
+.icon-btn:hover { border-color: var(--accent); }
+
+/* ---- Detail-Ansicht (größer & einheitlich) ---- */
+.detail-card { max-width: 660px; }
+.detail-body { gap: 18px; }
+.detail-cats { display: flex; flex-wrap: wrap; gap: 8px; }
+.detail-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.detail-lock { width: 100%; margin: 0; color: var(--text-dim); font-size: 0.92rem; }
+.detail-tools { display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--border); padding-top: 14px; }
+
+/* Einheitliche Pill-Buttons in der Detail-Ansicht */
+.pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 10px 16px; border-radius: 12px;
+  border: 1px solid var(--border); background: var(--bg-elev-2);
+  color: var(--text); font-size: 0.92rem; font-weight: 600;
+  cursor: pointer; text-decoration: none;
+}
+.pill svg { display: block; }
+.pill:hover { transform: translateY(-1px); }
+.pill.play-pill { background: var(--accent-strong); border-color: var(--accent-strong); color: #fff; }
+.pill.play-pill:hover { background: var(--accent); }
+.pill.ghost-pill:hover { border-color: var(--accent); }
+.pill.yt-pill { background: #ff0000; border-color: #ff0000; color: #fff; }
+.pill.yt-pill:hover { background: #e60000; }
+
+/* Auth als Dialog (nicht mehr Vollbild-Gate) */
+.auth-card { max-width: 400px; padding: 0; box-shadow: var(--shadow); }
+.auth-tabs { margin-top: 0; }

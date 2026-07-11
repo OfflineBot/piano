@@ -75,12 +75,19 @@ kein Portforwarding im Router nötig.
 |--------:|--------------------------|-----------------------------------------|
 | GET     | `/api/pieces`            | alle Stücke                             |
 | GET     | `/api/pieces/:id/pdf`    | PDF ausliefern (`?dl=1` = Download)     |
-| POST    | `/api/pieces`            | Stück anlegen (multipart, optional PDF) |
+| GET     | `/api/pieces`            | Übersicht (öffentlich, ohne PDFs)       |
+| GET     | `/api/pieces/:id/pdf`    | PDF (nur angemeldet; `?dl=1` = Download) |
+| POST    | `/api/pieces`            | Stück anlegen (angemeldet)              |
 | PUT     | `/api/pieces/:id`        | Stück bearbeiten / PDF tauschen/entfernen |
-| DELETE  | `/api/pieces/:id`        | Stück löschen                           |
-| GET     | `/api/categories`        | alle Kategorien (mit Farbe)             |
-| POST    | `/api/categories`        | Kategorie anlegen/umfärben (JSON)       |
-| DELETE  | `/api/categories/:name`  | Kategorie entfernen                     |
+| DELETE  | `/api/pieces/:id`        | ins Archiv verschieben (kein echtes Löschen) |
+| POST    | `/api/pieces/:id/restore`| aus dem Archiv zurückholen              |
+| GET     | `/api/archive`           | Archiv anzeigen (nur angemeldet)        |
+| GET     | `/api/categories`        | alle Kategorien (öffentlich)            |
+| POST    | `/api/categories`        | Kategorie anlegen/umfärben (angemeldet) |
+| DELETE  | `/api/categories/:name`  | Kategorie entfernen (angemeldet)        |
+
+**Zugriff:** Ohne Login sind nur Übersicht & Kategorien lesbar – **die PDFs
+selbst (Ansehen/Download/Piano Mode) gibt es ausschließlich angemeldet.**
 
 ## Lokal ohne Docker (Entwicklung)
 
@@ -91,9 +98,20 @@ export PGHOST=localhost SEED_DIR=../seed-pdfs FRONTEND_DIR=../frontend
 go run .
 ```
 
-## Daten sichern / zurücksetzen
+## Datenpersistenz (wichtig)
+
+Alle Daten liegen im **Named Volume `pgdata`** auf dem Host. Sie überleben:
+
+- `git push` / Neu-Deploy / `docker compose up --build` (Image wird neu gebaut,
+  **die DB bleibt unangetastet**),
+- `docker compose restart` / Serverneustart.
+
+Migrationen sind rein additiv (`CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`) –
+es wird **nie** etwas gelöscht oder zurückgesetzt. „Löschen" in der App = **Archiv**.
 
 ```bash
-docker compose down          # Daten bleiben (Volume pgdata)
-docker compose down -v       # ACHTUNG: löscht die Datenbank komplett
+docker compose down          # stoppt Container, Daten bleiben
+docker compose down -v       # ⚠️ NUR das löscht die Datenbank – niemals aus Versehen!
 ```
+
+Für Backups: `docker compose exec db pg_dump -U piano piano > backup.sql`

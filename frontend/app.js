@@ -1,22 +1,21 @@
 /* ===================================================================
- *  App-Logik: Suche, Filter, Sortierung, Vorschau-Viewer,
- *  Hinzufügen/Bearbeiten/Löschen, dynamische Kategorien.
- *  Daten kommen komplett aus dem Backend (/api) statt aus einer Datei.
+ *  App-Logik: Übersicht, Suche, Kategorie-Filter (linke Leiste),
+ *  Detail-Ansicht, Hinzufügen/Bearbeiten, Archiv.
+ *
+ *  Auth-Modell:
+ *   - Ohne Login darf man BROWSEN (Titel, Kategorien, YouTube/Original-Links).
+ *   - Die Noten selbst (PDF ansehen, Download, Piano Mode) gibt es NUR angemeldet.
+ *   - Hinzufügen/Bearbeiten/Archiv ebenfalls nur angemeldet.
  * =================================================================== */
 
 const grid       = document.getElementById("grid");
 const filtersEl  = document.getElementById("filters");
-const ownFiltersEl = document.getElementById("own-filters");
 const searchEl   = document.getElementById("search");
 const countEl    = document.getElementById("count");
 const emptyEl    = document.getElementById("empty");
-
-const filterBtn   = document.getElementById("filter-btn");
-const filterPanel = document.getElementById("filter-panel");
-const filterBadge = document.getElementById("filter-badge");
 const filterReset = document.getElementById("filter-reset");
-const fpCount     = document.getElementById("fp-count");
-const activeBar   = document.getElementById("active-bar");
+const viewAllBtn = document.getElementById("view-all");
+const viewArchiveBtn = document.getElementById("view-archive");
 
 const viewer     = document.getElementById("viewer");
 const vFrame     = document.getElementById("viewer-frame");
@@ -26,12 +25,13 @@ const vSource    = document.getElementById("viewer-source");
 const vClose     = document.getElementById("viewer-close");
 const vPiano     = document.getElementById("viewer-piano");
 
-/* Modal-Elemente (Hinzufügen/Bearbeiten) */
+/* Add/Edit-Modal */
 const addBtn        = document.getElementById("add-btn");
 const addModal      = document.getElementById("add-modal");
 const addForm       = document.getElementById("add-form");
 const addTitleEl    = document.getElementById("add-title");
 const addSourceEl   = document.getElementById("add-source");
+const addYoutubeEl  = document.getElementById("add-youtube");
 const addFileEl     = document.getElementById("add-file");
 const addCatsEl     = document.getElementById("add-cats");
 const addError      = document.getElementById("add-error");
@@ -42,37 +42,28 @@ const modalTitleEl  = document.getElementById("add-modal-title");
 const newcatName    = document.getElementById("newcat-name");
 const newcatColor   = document.getElementById("newcat-color");
 const newcatAdd     = document.getElementById("newcat-add");
-const addYoutubeEl  = document.getElementById("add-youtube");
 const addPdfCurrent = document.getElementById("add-pdf-current");
 const removePdfChk  = document.getElementById("add-remove-pdf");
 
-/* Detail-Ansicht */
+/* Detail */
 const detailModal   = document.getElementById("detail-modal");
 const detailTitle   = document.getElementById("detail-title");
-const detailStatus  = document.getElementById("detail-status");
 const detailCats    = document.getElementById("detail-cats");
-const detailMeta    = document.getElementById("detail-meta");
 const detailActions = document.getElementById("detail-actions");
+const detailTools   = document.getElementById("detail-tools");
 const detailClose   = document.getElementById("detail-close");
 
-let activeFilters = new Set();   // leere Menge = alle Kategorien
-let ownFilter = new Set();       // "have" / "missing"; leer = beides
+let activeFilters = new Set();
 let query = "";
-
-/* Stücke & Kategorien kommen aus dem Backend (Datenbank) */
 let PIECES = [];
+let archiveView = false;
+let currentUser = null;   // wird von auth.js gesetzt
 
-const OWN_OPTIONS = [
-  { key: "have",    label: "Have it",       color: "#3fb950" },
-  { key: "missing", label: "Don't have it", color: "#e5534b" },
-];
+function isAuthed() { return !!currentUser; }
 
-/* Besitzt der User das Stück? -> pdf vorhanden = ja (automatisch) */
-function isOwned(piece) {
-  return !!(piece.pdf && piece.pdf.trim());
-}
+/* Besitzt das Stück ein PDF? */
+function hasPdf(piece) { return !!(piece.pdf && piece.pdf.trim()); }
 
-/* ---------- Farbe je Kategorie ---------- */
 function catColor(cat) {
   return (CATEGORY_COLORS && CATEGORY_COLORS[cat]) || DEFAULT_COLOR || "#6ea8fe";
 }
@@ -89,16 +80,16 @@ async function loadCategories() {
     CATEGORY_COLORS = {};
     data.forEach((c) => { CATEGORY_COLORS[c.name] = c.color || DEFAULT_COLOR; });
   } catch (err) {
-    console.error("Konnte Kategorien nicht laden:", err);
+    console.error("Kategorien konnten nicht geladen werden:", err);
   }
 }
 
 async function loadPieces() {
+  const url = archiveView ? "/api/archive" : "/api/pieces";
   try {
-    const res = await fetch("/api/pieces");
+    const res = await fetch(url);
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
-    // has_pdf -> pdf-URL. "Have it/Don't have it" ergibt sich daraus automatisch.
     PIECES = data.map((p) => ({
       id:         p.id,
       title:      p.title,
@@ -108,148 +99,81 @@ async function loadPieces() {
       pdf:        p.has_pdf ? `/api/pieces/${p.id}/pdf` : "",
     }));
   } catch (err) {
-    console.error("Konnte Noten nicht laden:", err);
+    console.error("Noten konnten nicht geladen werden:", err);
     PIECES = [];
   }
   render();
 }
 
-/* ---------- Chips: zentrale Erzeugung & Toggle ---------- */
-const catChips = new Map();  // Kategorie -> chip-Element
-const ownChips = new Map();  // "have"/"missing" -> chip-Element
+/* ===================================================================
+ *  Kategorie-Filter (linke Leiste)
+ * =================================================================== */
+const catItems = new Map();
 
-function mkChip(label, color, onClick) {
-  const chip = document.createElement("button");
-  chip.type = "button";
-  chip.className = "chip";
-  chip.textContent = label;
-  chip.style.setProperty("--c", color);
-  chip.setAttribute("aria-pressed", "false");
-  chip.addEventListener("click", onClick);
-  return chip;
-}
-
-function setChipState(chip, on) {
-  if (!chip) return;
-  chip.classList.toggle("active", on);
-  chip.setAttribute("aria-pressed", on ? "true" : "false");
+function setItemState(el, on) {
+  if (!el) return;
+  el.classList.toggle("active", on);
+  el.setAttribute("aria-pressed", on ? "true" : "false");
 }
 
 function toggleCat(cat) {
   activeFilters.has(cat) ? activeFilters.delete(cat) : activeFilters.add(cat);
-  setChipState(catChips.get(cat), activeFilters.has(cat));
+  setItemState(catItems.get(cat), activeFilters.has(cat));
+  filterReset.hidden = activeFilters.size === 0;
   render();
 }
 
-function toggleOwn(key) {
-  ownFilter.has(key) ? ownFilter.delete(key) : ownFilter.add(key);
-  setChipState(ownChips.get(key), ownFilter.has(key));
-  render();
-}
-
-/* Kategorien-Filter neu aufbauen (nach dem Laden / neuer Kategorie) */
 function buildFilters() {
   filtersEl.innerHTML = "";
-  catChips.clear();
+  catItems.clear();
   CATEGORIES.forEach((cat) => {
-    const chip = mkChip(cat, catColor(cat), () => toggleCat(cat));
-    setChipState(chip, activeFilters.has(cat));
-    catChips.set(cat, chip);
-    filtersEl.appendChild(chip);
-  });
-}
-
-function buildOwnFilters() {
-  ownFiltersEl.innerHTML = "";
-  ownChips.clear();
-  OWN_OPTIONS.forEach((opt) => {
-    const chip = mkChip(opt.label, opt.color, () => toggleOwn(opt.key));
-    ownChips.set(opt.key, chip);
-    ownFiltersEl.appendChild(chip);
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "cat-item";
+    btn.style.setProperty("--c", catColor(cat));
+    btn.setAttribute("aria-pressed", "false");
+    btn.innerHTML = `<span class="cat-dot"></span><span class="cat-name"></span>`;
+    btn.querySelector(".cat-name").textContent = cat;
+    btn.addEventListener("click", () => toggleCat(cat));
+    setItemState(btn, activeFilters.has(cat));
+    catItems.set(cat, btn);
+    li.appendChild(btn);
+    filtersEl.appendChild(li);
   });
 }
 
 function resetFilters() {
-  activeFilters.forEach((c) => setChipState(catChips.get(c), false));
-  ownFilter.forEach((k) => setChipState(ownChips.get(k), false));
+  activeFilters.forEach((c) => setItemState(catItems.get(c), false));
   activeFilters.clear();
-  ownFilter.clear();
+  filterReset.hidden = true;
   render();
 }
-
-/* ---------- Popover öffnen/schließen ---------- */
-function openPanel() {
-  filterPanel.hidden = false;
-  filterBtn.setAttribute("aria-expanded", "true");
-  document.addEventListener("click", onDocClick, true);
-}
-function closePanel() {
-  filterPanel.hidden = true;
-  filterBtn.setAttribute("aria-expanded", "false");
-  document.removeEventListener("click", onDocClick, true);
-}
-function onDocClick(e) {
-  if (!filterPanel.contains(e.target) && !filterBtn.contains(e.target)) closePanel();
-}
-filterBtn.addEventListener("click", () => {
-  filterPanel.hidden ? openPanel() : closePanel();
-});
 filterReset.addEventListener("click", resetFilters);
-window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !filterPanel.hidden) closePanel();
-});
 
-/* ---------- Aktive-Filter-Leiste + Badge ---------- */
-function updateFilterChrome(visibleCount) {
-  const active = [];
-  ownFilter.forEach((k) => {
-    const o = OWN_OPTIONS.find((x) => x.key === k);
-    active.push({ label: o.label, color: o.color, remove: () => toggleOwn(k) });
-  });
-  activeFilters.forEach((c) =>
-    active.push({ label: c, color: catColor(c), remove: () => toggleCat(c) })
-  );
-
-  filterBadge.hidden = active.length === 0;
-  filterBadge.textContent = active.length;
-  filterBtn.classList.toggle("has-active", active.length > 0);
-  fpCount.textContent =
-    visibleCount === PIECES.length ? "Alle" : `${visibleCount} Treffer`;
-
-  activeBar.innerHTML = "";
-  activeBar.hidden = active.length === 0;
-  active.forEach((a) => {
-    const chip = document.createElement("button");
-    chip.className = "active-chip";
-    chip.style.setProperty("--c", a.color);
-    chip.innerHTML = `${a.label} <span aria-hidden="true">✕</span>`;
-    chip.title = "Filter entfernen";
-    chip.addEventListener("click", a.remove);
-    activeBar.appendChild(chip);
-  });
-  if (active.length > 1) {
-    const clear = document.createElement("button");
-    clear.className = "active-clear";
-    clear.textContent = "Alle löschen";
-    clear.addEventListener("click", resetFilters);
-    activeBar.appendChild(clear);
-  }
+/* Ansicht wechseln: Alle <-> Archiv */
+function setView(archive) {
+  archiveView = archive && isAuthed();
+  viewAllBtn.classList.toggle("active", !archiveView);
+  viewArchiveBtn.classList.toggle("active", archiveView);
+  loadPieces();
 }
+viewAllBtn.addEventListener("click", () => setView(false));
+viewArchiveBtn.addEventListener("click", () => setView(true));
 
-/* ---------- Best-Match-Score (einfaches Fuzzy-Matching) ---------- */
+/* ===================================================================
+ *  Suche + Filtern + Sortieren
+ * =================================================================== */
 function matchScore(title, q) {
   if (!q) return 0;
   const t = title.toLowerCase();
   q = q.toLowerCase().trim();
-
   if (t === q) return 1000;
   if (t.startsWith(q)) return 500 - t.length;
   const idx = t.indexOf(q);
   if (idx !== -1) return 300 - idx;
-
   const initials = t.split(/\s+/).map((w) => w[0]).join("");
   if (initials.startsWith(q)) return 200;
-
   let pos = 0;
   for (const ch of q) {
     pos = t.indexOf(ch, pos);
@@ -259,25 +183,15 @@ function matchScore(title, q) {
   return 50;
 }
 
-/* ---------- Filtern + Sortieren ---------- */
 function getVisiblePieces() {
-  const list = PIECES.map((p, i) => ({ ...p, _i: i }));
-
-  const filtered = list.filter((p) => {
-    if (ownFilter.size > 0) {
-      const state = isOwned(p) ? "have" : "missing";
-      if (!ownFilter.has(state)) return false;
-    }
-    if (activeFilters.size > 0) {
-      if (!p.categories.some((c) => activeFilters.has(c))) return false;
-    }
+  const filtered = PIECES.filter((p) => {
+    if (activeFilters.size > 0 && !p.categories.some((c) => activeFilters.has(c))) return false;
     if (query) {
       p._score = matchScore(p.title, query);
       if (p._score < 0) return false;
     }
     return true;
   });
-
   if (query) {
     filtered.sort((a, b) => b._score - a._score || a.title.localeCompare(b.title));
   } else {
@@ -286,47 +200,43 @@ function getVisiblePieces() {
   return filtered;
 }
 
-/* ---------- Kachel erstellen ---------- */
+/* ===================================================================
+ *  Icon-Buttons
+ * =================================================================== */
+function iconBtn(cls, html, title, onClick) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = cls;
+  b.innerHTML = html;
+  b.title = title;
+  b.setAttribute("aria-label", title);
+  b.addEventListener("click", (e) => { e.stopPropagation(); onClick(); });
+  return b;
+}
+
+const YT_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>';
+const PLAY_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>';
+
+function openYoutube(piece) { window.open(piece.youtube, "_blank", "noopener"); }
+function openPiano(piece) { if (window.PianoMode) window.PianoMode.open(piece); }
+
+/* ===================================================================
+ *  Kachel (kleine Übersicht)
+ * =================================================================== */
 function makeCard(piece) {
-  const owned = isOwned(piece);
+  const owned = hasPdf(piece);
 
   const card = document.createElement("div");
-  card.className = "card" + (owned ? "" : " missing");
+  card.className = "card" + (owned ? "" : " dim");
   card.tabIndex = 0;
   card.setAttribute("role", "button");
-
-  // Werkzeuge oben rechts: Bearbeiten & Löschen
-  const tools = document.createElement("div");
-  tools.className = "card-tools";
-  const editBtn = document.createElement("button");
-  editBtn.type = "button";
-  editBtn.className = "card-tool";
-  editBtn.title = "Bearbeiten";
-  editBtn.setAttribute("aria-label", "Bearbeiten");
-  editBtn.textContent = "✎";
-  editBtn.addEventListener("click", (e) => { e.stopPropagation(); openModal(piece); });
-  const delBtn = document.createElement("button");
-  delBtn.type = "button";
-  delBtn.className = "card-tool card-tool-del";
-  delBtn.title = "Löschen";
-  delBtn.setAttribute("aria-label", "Löschen");
-  delBtn.textContent = "🗑";
-  delBtn.addEventListener("click", (e) => { e.stopPropagation(); deletePiece(piece); });
-  tools.append(editBtn, delBtn);
 
   const body = document.createElement("div");
   body.className = "card-body";
 
-  const badge = document.createElement("span");
-  badge.className = "status " + (owned ? "status-have" : "status-missing");
-  badge.textContent = owned ? "Have it" : "Don't have it";
-
   const title = document.createElement("div");
   title.className = "card-title";
   title.textContent = piece.title;
-
-  const footer = document.createElement("div");
-  footer.className = "card-footer";
 
   const tags = document.createElement("div");
   tags.className = "card-tags";
@@ -337,50 +247,139 @@ function makeCard(piece) {
     tag.style.setProperty("--c", catColor(c));
     tags.appendChild(tag);
   });
-  footer.appendChild(tags);
 
-  if (piece.source) {
-    const src = document.createElement("a");
-    src.className = "src-btn";
-    src.href = piece.source;
-    src.target = "_self";
-    src.rel = "noopener";
-    src.title = "Zur Originalseite";
-    src.innerHTML = "Original <span aria-hidden='true'>↗</span>";
-    src.addEventListener("click", (e) => e.stopPropagation());
-    footer.appendChild(src);
+  body.append(title, tags);
+
+  const actions = document.createElement("div");
+  actions.className = "card-actions";
+
+  if (archiveView && isAuthed()) {
+    actions.appendChild(iconBtn("act-btn restore-btn", "↩", "Wiederherstellen", () => restorePieceClient(piece)));
+  } else {
+    if (owned && isAuthed()) {
+      actions.appendChild(iconBtn("act-btn play-btn", PLAY_ICON, "Piano Mode", () => openPiano(piece)));
+    } else if (owned && !isAuthed()) {
+      actions.appendChild(iconBtn("act-btn lock-btn", "🔒", "Zum Ansehen anmelden", () => window.openAuth && window.openAuth()));
+    }
+    if (piece.youtube) {
+      actions.appendChild(iconBtn("act-btn yt-btn", YT_ICON, "Auf YouTube ansehen", () => openYoutube(piece)));
+    }
   }
 
-  body.append(badge, title, footer);
-  card.append(tools, body);
+  card.append(body, actions);
 
   const activate = () => openDetail(piece);
   card.addEventListener("click", activate);
   card.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activate(); }
   });
-
   return card;
 }
 
-/* ---------- Rendern ---------- */
 function render() {
   const pieces = getVisiblePieces();
   grid.innerHTML = "";
-
   pieces.forEach((p) => grid.appendChild(makeCard(p)));
-
   emptyEl.hidden = pieces.length > 0;
+  emptyEl.textContent = archiveView ? "Archiv ist leer." : "Keine Noten gefunden.";
+  const label = archiveView ? "im Archiv" : "Stücke";
   countEl.textContent =
     pieces.length === PIECES.length
-      ? `${pieces.length} Stücke`
-      : `${pieces.length} von ${PIECES.length} Stücken`;
-
-  updateFilterChrome(pieces.length);
+      ? `${pieces.length} ${label}`
+      : `${pieces.length} von ${PIECES.length} ${label}`;
 }
 
 /* ===================================================================
- *  Hinzufügen / Bearbeiten / Löschen
+ *  Detail-Ansicht (große Karte)
+ * =================================================================== */
+let detailPiece = null;
+
+function pill(cls, html, onClick) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "pill " + cls;
+  b.innerHTML = html;
+  b.addEventListener("click", onClick);
+  return b;
+}
+function pillLink(cls, html, href, download) {
+  const a = document.createElement("a");
+  a.className = "pill " + cls;
+  a.href = href;
+  a.innerHTML = html;
+  if (download) { a.setAttribute("download", ""); }
+  else { a.target = "_blank"; a.rel = "noopener"; }
+  return a;
+}
+
+function openDetail(piece) {
+  detailPiece = piece;
+  const owned = hasPdf(piece);
+  detailTitle.textContent = piece.title;
+
+  // Kategorien
+  detailCats.innerHTML = "";
+  piece.categories.forEach((c) => {
+    const tag = document.createElement("span");
+    tag.className = "tag";
+    tag.textContent = c;
+    tag.style.setProperty("--c", catColor(c));
+    detailCats.appendChild(tag);
+  });
+
+  // Aktionen
+  detailActions.innerHTML = "";
+  if (owned && isAuthed()) {
+    detailActions.appendChild(pill("play-pill", `${PLAY_ICON}<span>Piano Mode</span>`,
+      () => { closeDetail(); openPiano(piece); }));
+    detailActions.appendChild(pill("ghost-pill", "👁 <span>Vorschau</span>",
+      () => { closeDetail(); openViewer(piece); }));
+    detailActions.appendChild(pillLink("ghost-pill", "⬇ <span>Download</span>", piece.pdf + "?dl=1", true));
+  } else if (owned && !isAuthed()) {
+    const note = document.createElement("p");
+    note.className = "detail-lock";
+    note.textContent = "🔒 Zum Ansehen & Herunterladen der Noten bitte anmelden.";
+    detailActions.appendChild(note);
+    detailActions.appendChild(pill("play-pill", "Anmelden", () => { closeDetail(); window.openAuth && window.openAuth(); }));
+  }
+  if (piece.youtube) {
+    detailActions.appendChild(pillLink("yt-pill", `${YT_ICON}<span>YouTube</span>`, piece.youtube));
+  }
+  if (piece.source) {
+    detailActions.appendChild(pillLink("ghost-pill", "↗ <span>Originalnoten</span>", piece.source));
+  }
+
+  // Werkzeuge (nur angemeldet)
+  detailTools.innerHTML = "";
+  if (isAuthed()) {
+    if (archiveView) {
+      detailTools.appendChild(iconBtn("card-tool", "↩", "Wiederherstellen",
+        () => restorePieceClient(piece).then((ok) => { if (ok) closeDetail(); })));
+    } else {
+      detailTools.appendChild(iconBtn("card-tool", "✎", "Bearbeiten",
+        () => { closeDetail(); openModal(piece); }));
+      detailTools.appendChild(iconBtn("card-tool card-tool-del", "🗑", "Ins Archiv",
+        () => archivePieceClient(piece).then((ok) => { if (ok) closeDetail(); })));
+    }
+  }
+
+  detailModal.hidden = false;
+  document.body.style.overflow = "hidden";
+}
+
+function closeDetail() {
+  detailModal.hidden = true;
+  document.body.style.overflow = "";
+  detailPiece = null;
+}
+detailClose.addEventListener("click", closeDetail);
+detailModal.addEventListener("click", (e) => { if (e.target === detailModal) closeDetail(); });
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !detailModal.hidden) closeDetail();
+});
+
+/* ===================================================================
+ *  Hinzufügen / Bearbeiten / Archivieren / Wiederherstellen
  * =================================================================== */
 let editingId = null;
 let selectedCats = new Set();
@@ -388,11 +387,17 @@ let selectedCats = new Set();
 function buildModalCats() {
   addCatsEl.innerHTML = "";
   CATEGORIES.forEach((cat) => {
-    const chip = mkChip(cat, catColor(cat), () => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip";
+    chip.textContent = cat;
+    chip.style.setProperty("--c", catColor(cat));
+    const on = selectedCats.has(cat);
+    chip.classList.toggle("active", on);
+    chip.addEventListener("click", () => {
       selectedCats.has(cat) ? selectedCats.delete(cat) : selectedCats.add(cat);
-      setChipState(chip, selectedCats.has(cat));
+      chip.classList.toggle("active", selectedCats.has(cat));
     });
-    setChipState(chip, selectedCats.has(cat));
     addCatsEl.appendChild(chip);
   });
 }
@@ -407,28 +412,20 @@ function openModal(piece) {
   addFileEl.value = "";
   selectedCats = new Set(piece ? piece.categories : []);
   buildModalCats();
-
-  // "PDF entfernen" nur beim Bearbeiten mit vorhandenem PDF anbieten
-  const hasPdf = !!(piece && piece.pdf);
-  addPdfCurrent.hidden = !hasPdf;
+  const owned = !!(piece && piece.pdf);
+  addPdfCurrent.hidden = !owned;
   removePdfChk.checked = false;
-
   addError.hidden = true;
   addModal.hidden = false;
   document.body.style.overflow = "hidden";
   addTitleEl.focus();
 }
-
 function closeModal() {
   addModal.hidden = true;
   document.body.style.overflow = "";
   editingId = null;
 }
-
-function showModalError(msg) {
-  addError.textContent = msg;
-  addError.hidden = false;
-}
+function showModalError(msg) { addError.textContent = msg; addError.hidden = false; }
 
 async function addNewCategory() {
   const name = newcatName.value.trim();
@@ -441,12 +438,11 @@ async function addNewCategory() {
     });
     if (!res.ok) throw new Error("HTTP " + res.status);
     await loadCategories();
-    buildFilters();          // Filterleiste aktualisieren
-    selectedCats.add(name);  // neue Kategorie gleich auswählen
+    buildFilters();
+    selectedCats.add(name);
     buildModalCats();
     newcatName.value = "";
   } catch (err) {
-    console.error("Kategorie anlegen fehlgeschlagen:", err);
     showModalError("Kategorie konnte nicht angelegt werden.");
   }
 }
@@ -455,7 +451,6 @@ async function submitModal(e) {
   e.preventDefault();
   const title = addTitleEl.value.trim();
   if (!title) { showModalError("Bitte einen Titel angeben."); return; }
-
   const fd = new FormData();
   fd.append("title", title);
   fd.append("source", addSourceEl.value.trim());
@@ -463,7 +458,6 @@ async function submitModal(e) {
   selectedCats.forEach((c) => fd.append("categories", c));
   if (addFileEl.files[0]) fd.append("pdf", addFileEl.files[0]);
   if (editingId && removePdfChk.checked) fd.append("remove_pdf", "1");
-
   addSubmit.disabled = true;
   try {
     const url = editingId ? `/api/pieces/${editingId}` : "/api/pieces";
@@ -472,24 +466,29 @@ async function submitModal(e) {
     closeModal();
     await loadPieces();
   } catch (err) {
-    console.error("Speichern fehlgeschlagen:", err);
     showModalError("Speichern fehlgeschlagen. Bitte erneut versuchen.");
   } finally {
     addSubmit.disabled = false;
   }
 }
 
-async function deletePiece(piece) {
-  if (!window.confirm(`„${piece.title}" wirklich löschen?`)) return false;
+async function archivePieceClient(piece) {
+  if (!window.confirm(`„${piece.title}" ins Archiv verschieben?`)) return false;
   try {
     const res = await fetch(`/api/pieces/${piece.id}`, { method: "DELETE" });
-    if (!res.ok) throw new Error("HTTP " + res.status);
+    if (!res.ok && res.status !== 204) throw new Error("HTTP " + res.status);
     await loadPieces();
     return true;
-  } catch (err) {
-    console.error("Löschen fehlgeschlagen:", err);
-    return false;
-  }
+  } catch (err) { console.error(err); return false; }
+}
+
+async function restorePieceClient(piece) {
+  try {
+    const res = await fetch(`/api/pieces/${piece.id}/restore`, { method: "POST" });
+    if (!res.ok && res.status !== 204) throw new Error("HTTP " + res.status);
+    await loadPieces();
+    return true;
+  } catch (err) { console.error(err); return false; }
 }
 
 function setupModal() {
@@ -508,115 +507,6 @@ function setupModal() {
 }
 
 /* ===================================================================
- *  Detail-Ansicht (vergrößerte Karte mit allen Infos & Aktionen)
- * =================================================================== */
-let detailPiece = null;
-
-function detailBtn(label, cls, onClick) {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.className = "btn " + cls;
-  b.innerHTML = label;
-  b.addEventListener("click", onClick);
-  return b;
-}
-function detailLink(label, href, cls, download) {
-  const a = document.createElement("a");
-  a.className = "btn " + cls;
-  a.href = href;
-  a.innerHTML = label;
-  if (download) {
-    a.setAttribute("download", "");
-  } else {
-    a.target = "_blank";
-    a.rel = "noopener";
-  }
-  return a;
-}
-function addMetaRow(label, value) {
-  if (!value) return;
-  const dt = document.createElement("dt");
-  dt.textContent = label;
-  const dd = document.createElement("dd");
-  const a = document.createElement("a");
-  a.className = "detail-link";
-  a.href = value;
-  a.target = "_blank";
-  a.rel = "noopener";
-  a.textContent = value;
-  dd.appendChild(a);
-  detailMeta.append(dt, dd);
-}
-
-function openDetail(piece) {
-  detailPiece = piece;
-  const owned = isOwned(piece);
-  detailTitle.textContent = piece.title;
-
-  // Status
-  detailStatus.innerHTML = "";
-  const badge = document.createElement("span");
-  badge.className = "status " + (owned ? "status-have" : "status-missing");
-  badge.textContent = owned ? "Have it" : "Don't have it";
-  detailStatus.appendChild(badge);
-
-  // Kategorien
-  detailCats.innerHTML = "";
-  if (piece.categories.length) {
-    piece.categories.forEach((c) => {
-      const tag = document.createElement("span");
-      tag.className = "tag";
-      tag.textContent = c;
-      tag.style.setProperty("--c", catColor(c));
-      detailCats.appendChild(tag);
-    });
-  } else {
-    const none = document.createElement("span");
-    none.className = "detail-none";
-    none.textContent = "Keine Kategorie";
-    detailCats.appendChild(none);
-  }
-
-  // Meta-Links (als Text)
-  detailMeta.innerHTML = "";
-  addMetaRow("YouTube", piece.youtube);
-  addMetaRow("Originalnoten", piece.source);
-
-  // Aktionen
-  detailActions.innerHTML = "";
-  if (owned) {
-    detailActions.appendChild(detailBtn("👁 Vorschau", "btn-primary",
-      () => { closeDetail(); openViewer(piece); }));
-    detailActions.appendChild(detailBtn("🎹 Piano Mode", "btn-primary",
-      () => { closeDetail(); if (window.PianoMode) window.PianoMode.open(piece); }));
-    detailActions.appendChild(detailLink("⬇ Download", piece.pdf + "?dl=1", "btn-ghost", true));
-  }
-  if (piece.youtube) detailActions.appendChild(detailLink("▶ YouTube", piece.youtube, "btn-ghost"));
-  if (piece.source)  detailActions.appendChild(detailLink("↗ Originalnoten", piece.source, "btn-ghost"));
-  detailActions.appendChild(detailBtn("✎ Bearbeiten", "btn-ghost",
-    () => { closeDetail(); openModal(piece); }));
-  detailActions.appendChild(detailBtn("🗑 Löschen", "btn-ghost btn-danger",
-    async () => { if (await deletePiece(piece)) closeDetail(); }));
-
-  detailModal.hidden = false;
-  document.body.style.overflow = "hidden";
-}
-
-function closeDetail() {
-  detailModal.hidden = true;
-  document.body.style.overflow = "";
-  detailPiece = null;
-}
-
-function setupDetail() {
-  detailClose.addEventListener("click", closeDetail);
-  detailModal.addEventListener("click", (e) => { if (e.target === detailModal) closeDetail(); });
-  window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !detailModal.hidden) closeDetail();
-  });
-}
-
-/* ===================================================================
  *  Viewer / Vorschau
  * =================================================================== */
 let viewerOpen = false;
@@ -627,21 +517,19 @@ function openViewer(piece) {
   vTitle.textContent = piece.title;
   vFrame.src = piece.pdf + "#view=FitH";
   vDownload.href = piece.pdf + "?dl=1";
-
   if (piece.source) {
     vSource.href = piece.source;
-    vSource.target = "_self";
+    vSource.target = "_blank";
+    vSource.rel = "noopener";
     vSource.hidden = false;
   } else {
     vSource.hidden = true;
   }
-
   viewer.hidden = false;
   document.body.style.overflow = "hidden";
   viewerOpen = true;
   history.pushState({ viewer: true }, "");
 }
-
 function closeViewer(fromPop) {
   if (!viewerOpen) return;
   viewer.hidden = true;
@@ -650,37 +538,33 @@ function closeViewer(fromPop) {
   viewerOpen = false;
   if (!fromPop && history.state && history.state.viewer) history.back();
 }
-
 vClose.addEventListener("click", () => closeViewer(false));
-vPiano.addEventListener("click", () => {
-  if (currentPiece && window.PianoMode) window.PianoMode.open(currentPiece);
-});
-window.addEventListener("popstate", () => {
-  if (viewerOpen) closeViewer(true);
-});
-window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && viewerOpen) closeViewer(false);
-});
+vPiano.addEventListener("click", () => { if (currentPiece) openPiano(currentPiece); });
+window.addEventListener("popstate", () => { if (viewerOpen) closeViewer(true); });
+window.addEventListener("keydown", (e) => { if (e.key === "Escape" && viewerOpen) closeViewer(false); });
 
-/* ---------- Sucheingabe ---------- */
-searchEl.addEventListener("input", () => {
-  query = searchEl.value;
+/* ---------- Suche ---------- */
+searchEl.addEventListener("input", () => { query = searchEl.value; render(); });
+
+/* ===================================================================
+ *  Auth-Zustand (wird von auth.js aufgerufen)
+ * =================================================================== */
+function applyAuth(user) {
+  currentUser = user || null;
+  addBtn.hidden = !currentUser;
+  viewArchiveBtn.hidden = !currentUser;
+  if (!currentUser && archiveView) { setView(false); return; }
   render();
-});
+}
+window.applyAuth = applyAuth;
 
-/* ---------- Start ----------
- * Wird von auth.js erst NACH erfolgreicher Anmeldung aufgerufen.
- * Ohne Login werden keine Daten geladen (und die App ist ausgeblendet). */
-let appStarted = false;
-async function startApp() {
-  if (!appStarted) {
-    buildOwnFilters();
-    setupModal();
-    setupDetail();
-    appStarted = true;
-  }
+/* ===================================================================
+ *  Start – öffentliche Daten laden (auch ohne Login sichtbar)
+ * =================================================================== */
+async function boot() {
+  setupModal();
   await loadCategories();
   buildFilters();
   await loadPieces();
 }
-window.startApp = startApp;
+boot();

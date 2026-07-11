@@ -9,10 +9,10 @@
   <title>Piano Noten</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body class="gated">
+<body>
   <header class="topbar">
     <div class="topbar-inner">
-      <h1 class="logo">🎹 Piano Noten</h1>
+      <h1 class="logo">Piano Noten</h1>
 
       <div class="search-wrap">
         <input
@@ -24,61 +24,54 @@
         />
       </div>
 
-      <div class="filter-menu">
-        <button id="filter-btn" class="filter-btn" aria-haspopup="true" aria-expanded="false">
-          <span class="filter-ico" aria-hidden="true">⧉</span>
-          <span>Filter</span>
-          <span id="filter-badge" class="filter-badge" hidden>0</span>
-        </button>
-
-        <div id="filter-panel" class="filter-panel" hidden>
-          <div class="fp-group">
-            <div class="fp-label">Kategorie</div>
-            <div id="filters" class="fp-chips" role="group" aria-label="Kategorie-Filter"></div>
-          </div>
-          <div class="fp-group">
-            <div class="fp-label">Bibliothek</div>
-            <div id="own-filters" class="fp-chips" role="group" aria-label="Besitz-Filter"></div>
-          </div>
-          <div class="fp-foot">
-            <button id="filter-reset" class="btn btn-ghost">Zurücksetzen</button>
-            <span id="fp-count" class="fp-count"></span>
-          </div>
-        </div>
-      </div>
-
-      <button id="add-btn" class="btn btn-primary add-btn" aria-label="Noten hinzufügen">
+      <button id="add-btn" class="btn btn-primary add-btn" aria-label="Noten hinzufügen" hidden>
         <span aria-hidden="true">＋</span> Hinzufügen
       </button>
 
-      <div class="user-area" id="user-area">
+      <button id="login-btn" class="btn btn-primary" hidden>Anmelden</button>
+
+      <div class="user-area" id="user-area" hidden>
         <button id="admin-btn" class="btn btn-ghost" hidden>🛡 Admin</button>
         <span id="user-name" class="user-name"></span>
         <button id="logout-btn" class="btn btn-ghost">Logout</button>
       </div>
     </div>
-
-    <div id="active-bar" class="active-bar" hidden></div>
   </header>
 
-  <main>
-    <p id="count" class="count"></p>
-    <section id="grid" class="grid" aria-live="polite"></section>
-    <p id="empty" class="empty" hidden>Keine Noten gefunden.</p>
-  </main>
+  <div class="layout">
+    <aside class="sidebar">
+      <nav class="side-nav">
+        <button id="view-all" class="side-item active" type="button">Alle Noten</button>
+        <button id="view-archive" class="side-item" type="button" hidden>🗄 Archiv</button>
+      </nav>
 
-  <!-- Detail-Ansicht (vergrößerte Karte mit allen Infos & Aktionen) -->
+      <div class="side-section">
+        <div class="side-head">
+          <span>Kategorien</span>
+          <button id="filter-reset" class="side-reset" hidden>zurücksetzen</button>
+        </div>
+        <ul id="filters" class="side-list" role="group" aria-label="Kategorie-Filter"></ul>
+      </div>
+    </aside>
+
+    <main>
+      <p id="count" class="count"></p>
+      <section id="grid" class="grid" aria-live="polite"></section>
+      <p id="empty" class="empty" hidden>Keine Noten gefunden.</p>
+    </main>
+  </div>
+
+  <!-- Detail-Ansicht (vergrößerte Karte mit allen Aktionen) -->
   <div id="detail-modal" class="modal" hidden>
     <div class="modal-card detail-card">
       <div class="modal-head">
         <h2 id="detail-title" class="modal-title"></h2>
-        <button id="detail-close" class="btn btn-ghost" aria-label="Schließen">✕</button>
+        <button id="detail-close" class="icon-btn" aria-label="Schließen">✕</button>
       </div>
-      <div class="modal-body">
-        <div id="detail-status" class="detail-status"></div>
+      <div class="modal-body detail-body">
         <div id="detail-cats" class="detail-cats"></div>
-        <dl id="detail-meta" class="detail-meta"></dl>
         <div id="detail-actions" class="detail-actions"></div>
+        <div id="detail-tools" class="detail-tools"></div>
       </div>
     </div>
   </div>
@@ -88,7 +81,7 @@
     <div class="viewer-bar">
       <span id="viewer-title" class="viewer-title"></span>
       <div class="viewer-actions">
-        <button id="viewer-piano" class="btn btn-primary" aria-label="Piano Mode">🎹 Piano Mode</button>
+        <button id="viewer-piano" class="btn btn-primary play-pill" aria-label="Piano Mode">▶ Piano Mode</button>
         <a id="viewer-source" class="btn btn-ghost" hidden>Originalnoten</a>
         <a id="viewer-download" class="btn btn-ghost" download>Download</a>
         <button id="viewer-close" class="btn btn-ghost" aria-label="Schließen">✕</button>
@@ -120,7 +113,7 @@
     <div class="modal-card">
       <div class="modal-head">
         <h2 id="add-modal-title" class="modal-title">Noten hinzufügen</h2>
-        <button id="add-close" class="btn btn-ghost" aria-label="Schließen">✕</button>
+        <button id="add-close" class="icon-btn" aria-label="Schließen">✕</button>
       </div>
 
       <form id="add-form" class="modal-body">
@@ -155,13 +148,13 @@
         <label class="field">
           <span class="field-label">PDF hochladen (optional)</span>
           <input id="add-file" name="pdf" type="file" accept="application/pdf,.pdf" />
-          <span class="field-hint">Mit PDF = „Have it", ohne PDF = „Don't have it" (nur Link).</span>
+          <span class="field-hint">Mit PDF sind die Noten direkt in der App les- und spielbar.</span>
         </label>
 
         <div id="add-pdf-current" class="field pdf-current" hidden>
           <label class="checkline">
             <input type="checkbox" id="add-remove-pdf" />
-            <span>Vorhandenes PDF entfernen (wird wieder „Don't have it")</span>
+            <span>Vorhandenes PDF entfernen</span>
           </label>
         </div>
 
@@ -175,20 +168,25 @@
     </div>
   </div>
 
-  <!-- Login / Registrierung (ohne Anmeldung sieht man nichts) -->
-  <div id="auth" class="auth" hidden>
-    <div class="auth-card">
-      <h1 class="auth-logo">🎹 Piano Noten</h1>
-      <div class="auth-tabs">
-        <button id="tab-login" class="auth-tab active" type="button">Anmelden</button>
-        <button id="tab-register" class="auth-tab" type="button">Registrieren</button>
+  <!-- Login / Registrierung -->
+  <div id="auth" class="modal" hidden>
+    <div class="modal-card auth-card">
+      <div class="modal-head">
+        <h2 class="modal-title">Piano Noten</h2>
+        <button id="auth-close" class="icon-btn" aria-label="Schließen">✕</button>
       </div>
-      <form id="auth-form" class="auth-form">
-        <input id="auth-user" type="text" placeholder="Benutzername" autocomplete="username" required />
-        <input id="auth-pass" type="password" placeholder="Passwort" autocomplete="current-password" required />
-        <p id="auth-msg" class="auth-msg" hidden></p>
-        <button id="auth-submit" type="submit" class="btn btn-primary">Anmelden</button>
-      </form>
+      <div class="modal-body">
+        <div class="auth-tabs">
+          <button id="tab-login" class="auth-tab active" type="button">Anmelden</button>
+          <button id="tab-register" class="auth-tab" type="button">Registrieren</button>
+        </div>
+        <form id="auth-form" class="auth-form">
+          <input id="auth-user" type="text" placeholder="Benutzername" autocomplete="username" required />
+          <input id="auth-pass" type="password" placeholder="Passwort" autocomplete="current-password" required />
+          <p id="auth-msg" class="auth-msg" hidden></p>
+          <button id="auth-submit" type="submit" class="btn btn-primary">Anmelden</button>
+        </form>
+      </div>
     </div>
   </div>
 
@@ -197,7 +195,7 @@
     <div class="modal-card">
       <div class="modal-head">
         <h2 class="modal-title">🛡 Admin – Benutzer</h2>
-        <button id="admin-close" class="btn btn-ghost" aria-label="Schließen">✕</button>
+        <button id="admin-close" class="icon-btn" aria-label="Schließen">✕</button>
       </div>
       <div class="modal-body">
         <div id="admin-users" class="admin-users"></div>

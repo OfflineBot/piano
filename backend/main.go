@@ -123,11 +123,12 @@ func deleteCategory(c *fiber.Ctx) error {
 }
 
 // ---------------- Stücke ----------------
-func getPieces(c *fiber.Ctx) error {
+// Öffentlich lesbar: Übersicht (Titel, Kategorien, Links) – aber NICHT die PDFs.
+func queryPieces(c *fiber.Ctx, archived bool) error {
 	rows, err := pool.Query(c.UserContext(),
 		`SELECT id, title, categories, source, youtube,
 		        (pdf_data IS NOT NULL), pdf_filename
-		 FROM pieces ORDER BY title ASC`)
+		 FROM pieces WHERE archived = $1 ORDER BY title ASC`, archived)
 	if err != nil {
 		return fiber.ErrInternalServerError
 	}
@@ -142,6 +143,9 @@ func getPieces(c *fiber.Ctx) error {
 	}
 	return c.JSON(list)
 }
+
+func getPieces(c *fiber.Ctx) error  { return queryPieces(c, false) }
+func getArchive(c *fiber.Ctx) error { return queryPieces(c, true) }
 
 func getPDF(c *fiber.Ctx) error {
 	id, err := strconv.Atoi(c.Params("id"))
@@ -252,12 +256,24 @@ func putPiece(c *fiber.Ctx) error {
 	return c.JSON(p)
 }
 
-func deletePiece(c *fiber.Ctx) error {
+// "Löschen" = ins Archiv verschieben (nichts geht wirklich verloren).
+func archivePiece(c *fiber.Ctx) error {
 	id, err := strconv.Atoi(c.Params("id"))
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "ungültige ID"})
 	}
-	if _, err := pool.Exec(c.UserContext(), "DELETE FROM pieces WHERE id = $1", id); err != nil {
+	if _, err := pool.Exec(c.UserContext(), "UPDATE pieces SET archived = true WHERE id = $1", id); err != nil {
+		return fiber.ErrInternalServerError
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func restorePiece(c *fiber.Ctx) error {
+	id, err := strconv.Atoi(c.Params("id"))
+	if err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "ungültige ID"})
+	}
+	if _, err := pool.Exec(c.UserContext(), "UPDATE pieces SET archived = false WHERE id = $1", id); err != nil {
 		return fiber.ErrInternalServerError
 	}
 	return c.SendStatus(fiber.StatusNoContent)
@@ -279,16 +295,21 @@ func main() {
 	app.Post("/api/logout", logout)
 	app.Get("/api/me", me)
 
-	// Geschützt: nur für angemeldete & freigegebene Nutzer
+	// Öffentlich lesbar: Übersicht & Kategorien (aber KEINE PDFs!)
+	app.Get("/api/pieces", getPieces)
+	app.Get("/api/categories", getCategories)
+
+	// Geschützt: PDFs, Änderungen und Archiv – nur für angemeldete Nutzer.
+	// Ohne Login gibt es KEINEN Zugriff auf die Noten selbst.
 	api := app.Group("/api", requireAuth)
-	api.Get("/categories", getCategories)
-	api.Post("/categories", postCategory)
-	api.Delete("/categories/:name", deleteCategory)
-	api.Get("/pieces", getPieces)
 	api.Get("/pieces/:id/pdf", getPDF)
 	api.Post("/pieces", postPiece)
 	api.Put("/pieces/:id", putPiece)
-	api.Delete("/pieces/:id", deletePiece)
+	api.Delete("/pieces/:id", archivePiece)
+	api.Post("/pieces/:id/restore", restorePiece)
+	api.Get("/archive", getArchive)
+	api.Post("/categories", postCategory)
+	api.Delete("/categories/:name", deleteCategory)
 
 	// Admin-Bereich
 	admin := app.Group("/api/admin", requireAuth, requireAdmin)

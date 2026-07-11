@@ -1,8 +1,8 @@
 /* ===================================================================
- *  Authentifizierung (Frontend-Gate)
- *  - Ohne Login ist die App komplett ausgeblendet.
- *  - Registrierung ist möglich, aber ein Admin muss freigeben.
- *  - Admins bekommen ein Dashboard zum Freigeben/Ablehnen.
+ *  Authentifizierung (Frontend)
+ *   - Ohne Login darf man browsen, aber KEINE Noten öffnen/laden.
+ *   - Login-Dialog wird bei Bedarf geöffnet (Button „Anmelden" oder 🔒).
+ *   - Registrieren -> Admin muss freigeben -> dann Login möglich.
  * =================================================================== */
 
 const authEl      = document.getElementById("auth");
@@ -11,11 +11,13 @@ const authUser    = document.getElementById("auth-user");
 const authPass    = document.getElementById("auth-pass");
 const authMsg     = document.getElementById("auth-msg");
 const authSubmit  = document.getElementById("auth-submit");
+const authClose   = document.getElementById("auth-close");
 const tabLogin    = document.getElementById("tab-login");
 const tabRegister = document.getElementById("tab-register");
 
-const userArea = document.getElementById("user-area");
-const userName = document.getElementById("user-name");
+const loginBtn  = document.getElementById("login-btn");
+const userArea  = document.getElementById("user-area");
+const userName  = document.getElementById("user-name");
 const logoutBtn = document.getElementById("logout-btn");
 const adminBtn  = document.getElementById("admin-btn");
 
@@ -23,10 +25,10 @@ const adminModal = document.getElementById("admin-modal");
 const adminClose = document.getElementById("admin-close");
 const adminUsers = document.getElementById("admin-users");
 
-let authMode = "login"; // "login" | "register"
+let authMode = "login";
 
 function showMsg(text, kind) {
-  authMsg.textContent = text;
+  authMsg.textContent = text || "";
   authMsg.className = "auth-msg" + (kind ? " " + kind : "");
   authMsg.hidden = !text;
 }
@@ -40,25 +42,40 @@ function setMode(mode) {
   authPass.autocomplete = login ? "current-password" : "new-password";
   showMsg("", "");
 }
-
 tabLogin.addEventListener("click", () => setMode("login"));
 tabRegister.addEventListener("click", () => setMode("register"));
 
-/* ---------- App sichtbar/versteckt ---------- */
-function enterApp(user) {
-  authEl.hidden = true;
-  document.body.classList.remove("gated");
-  userName.textContent = user.username;
-  adminBtn.hidden = user.role !== "admin";
-  userArea.hidden = false;
-  window.startApp();
-}
-
-function showLogin() {
-  document.body.classList.add("gated");
-  userArea.hidden = true;
+function openAuth() {
+  setMode("login");
+  authUser.value = "";
+  authPass.value = "";
   authEl.hidden = false;
+  document.body.style.overflow = "hidden";
   authUser.focus();
+}
+function closeAuth() {
+  authEl.hidden = true;
+  document.body.style.overflow = "";
+}
+window.openAuth = openAuth;
+
+loginBtn.addEventListener("click", openAuth);
+authClose.addEventListener("click", closeAuth);
+authEl.addEventListener("click", (e) => { if (e.target === authEl) closeAuth(); });
+window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !authEl.hidden) closeAuth(); });
+
+/* ---------- Header aktualisieren ---------- */
+function setHeader(user) {
+  if (user) {
+    userArea.hidden = false;
+    loginBtn.hidden = true;
+    userName.textContent = user.username;
+    adminBtn.hidden = user.role !== "admin";
+  } else {
+    userArea.hidden = true;
+    loginBtn.hidden = false;
+    adminBtn.hidden = true;
+  }
 }
 
 /* ---------- Login / Registrieren ---------- */
@@ -76,16 +93,16 @@ authForm.addEventListener("submit", async (e) => {
       body: JSON.stringify({ username, password }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      showMsg(data.error || "Fehler", "err");
-      return;
-    }
+    if (!res.ok) { showMsg(data.error || "Fehler", "err"); return; }
     if (authMode === "register") {
       setMode("login");
       showMsg(data.message || "Registriert – warte auf Freigabe.", "ok");
       authPass.value = "";
     } else {
-      enterApp({ username, role: data.role });
+      const user = { username, role: data.role };
+      setHeader(user);
+      closeAuth();
+      if (window.applyAuth) window.applyAuth(user);
     }
   } catch (err) {
     showMsg("Netzwerkfehler", "err");
@@ -96,7 +113,8 @@ authForm.addEventListener("submit", async (e) => {
 
 logoutBtn.addEventListener("click", async () => {
   try { await fetch("/api/logout", { method: "POST" }); } catch (_) {}
-  location.reload();
+  setHeader(null);
+  if (window.applyAuth) window.applyAuth(null);
 });
 
 /* ---------- Admin-Dashboard ---------- */
@@ -110,8 +128,7 @@ async function loadAdminUsers() {
   try {
     const res = await fetch("/api/admin/users");
     if (!res.ok) throw new Error("HTTP " + res.status);
-    const users = await res.json();
-    renderAdminUsers(users);
+    renderAdminUsers(await res.json());
   } catch (err) {
     adminUsers.innerHTML = "<p class='auth-msg err'>Konnte Benutzer nicht laden.</p>";
   }
@@ -127,16 +144,21 @@ function adminAction(id, action, method) {
   };
 }
 
+function mkBtn(label, cls, onClick) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "btn " + cls;
+  b.textContent = label;
+  b.addEventListener("click", onClick);
+  return b;
+}
+
 function renderAdminUsers(users) {
   adminUsers.innerHTML = "";
-  if (!users.length) {
-    adminUsers.innerHTML = "<p class='admin-loading'>Keine Benutzer.</p>";
-    return;
-  }
+  if (!users.length) { adminUsers.innerHTML = "<p class='admin-loading'>Keine Benutzer.</p>"; return; }
   users.forEach((u) => {
     const row = document.createElement("div");
     row.className = "admin-row";
-
     const info = document.createElement("div");
     info.className = "admin-info";
     const name = document.createElement("span");
@@ -152,42 +174,32 @@ function renderAdminUsers(users) {
 
     const acts = document.createElement("div");
     acts.className = "admin-acts";
-
     if (u.status === "pending") {
-      const ok = mkBtn("Freigeben", "btn-primary", adminAction(u.id, "approve"));
-      const no = mkBtn("Ablehnen", "btn-ghost btn-danger", adminAction(u.id, "reject"));
-      acts.append(ok, no);
+      acts.append(
+        mkBtn("Freigeben", "btn-primary", adminAction(u.id, "approve")),
+        mkBtn("Ablehnen", "btn-ghost btn-danger", adminAction(u.id, "reject")),
+      );
     } else if (u.status === "approved") {
-      const roleBtn = mkBtn(
-        u.role === "admin" ? "Zu User" : "Zu Admin", "btn-ghost",
-        async () => {
+      acts.append(
+        mkBtn(u.role === "admin" ? "Zu User" : "Zu Admin", "btn-ghost", async () => {
           await fetch(`/api/admin/users/${u.id}/role`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ role: u.role === "admin" ? "user" : "admin" }),
           });
           loadAdminUsers();
-        });
-      const del = mkBtn("Löschen", "btn-ghost btn-danger", adminAction(u.id, "", "DELETE"));
-      acts.append(roleBtn, del);
+        }),
+        mkBtn("Löschen", "btn-ghost btn-danger", adminAction(u.id, "", "DELETE")),
+      );
     } else {
-      const ok = mkBtn("Freigeben", "btn-ghost", adminAction(u.id, "approve"));
-      const del = mkBtn("Löschen", "btn-ghost btn-danger", adminAction(u.id, "", "DELETE"));
-      acts.append(ok, del);
+      acts.append(
+        mkBtn("Freigeben", "btn-ghost", adminAction(u.id, "approve")),
+        mkBtn("Löschen", "btn-ghost btn-danger", adminAction(u.id, "", "DELETE")),
+      );
     }
-
     row.append(info, acts);
     adminUsers.appendChild(row);
   });
-}
-
-function mkBtn(label, cls, onClick) {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.className = "btn " + cls;
-  b.textContent = label;
-  b.addEventListener("click", onClick);
-  return b;
 }
 
 function openAdmin() {
@@ -202,19 +214,16 @@ function closeAdmin() {
 adminBtn.addEventListener("click", openAdmin);
 adminClose.addEventListener("click", closeAdmin);
 adminModal.addEventListener("click", (e) => { if (e.target === adminModal) closeAdmin(); });
-window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !adminModal.hidden) closeAdmin();
-});
+window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !adminModal.hidden) closeAdmin(); });
 
 /* ---------- Beim Laden: bin ich angemeldet? ---------- */
 async function checkAuth() {
+  let user = null;
   try {
     const res = await fetch("/api/me");
-    if (res.ok) {
-      enterApp(await res.json());
-      return;
-    }
+    if (res.ok) user = await res.json();
   } catch (_) {}
-  showLogin();
+  setHeader(user);
+  if (window.applyAuth) window.applyAuth(user);
 }
 checkAuth();

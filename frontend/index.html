@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <title>Piano Noten</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <h1 class="logo">🎹 Piano Noten</h1>
+
+      <div class="search-wrap">
+        <input
+          id="search"
+          type="search"
+          placeholder="Noten suchen…"
+          autocomplete="off"
+          aria-label="Noten suchen"
+        />
+      </div>
+
+      <div class="filter-menu">
+        <button id="filter-btn" class="filter-btn" aria-haspopup="true" aria-expanded="false">
+          <span class="filter-ico" aria-hidden="true">⧉</span>
+          <span>Filter</span>
+          <span id="filter-badge" class="filter-badge" hidden>0</span>
+        </button>
+
+        <div id="filter-panel" class="filter-panel" hidden>
+          <div class="fp-group">
+            <div class="fp-label">Kategorie</div>
+            <div id="filters" class="fp-chips" role="group" aria-label="Kategorie-Filter"></div>
+          </div>
+          <div class="fp-group">
+            <div class="fp-label">Bibliothek</div>
+            <div id="own-filters" class="fp-chips" role="group" aria-label="Besitz-Filter"></div>
+          </div>
+          <div class="fp-foot">
+            <button id="filter-reset" class="btn btn-ghost">Zurücksetzen</button>
+            <span id="fp-count" class="fp-count"></span>
+          </div>
+        </div>
+      </div>
+
+      <button id="add-btn" class="btn btn-primary add-btn" aria-label="Noten hinzufügen">
+        <span aria-hidden="true">＋</span> Hinzufügen
+      </button>
+    </div>
+
+    <div id="active-bar" class="active-bar" hidden></div>
+  </header>
+
+  <main>
+    <p id="count" class="count"></p>
+    <section id="grid" class="grid" aria-live="polite"></section>
+    <p id="empty" class="empty" hidden>Keine Noten gefunden.</p>
+  </main>
+
+  <!-- Detail-Ansicht (vergrößerte Karte mit allen Infos & Aktionen) -->
+  <div id="detail-modal" class="modal" hidden>
+    <div class="modal-card detail-card">
+      <div class="modal-head">
+        <h2 id="detail-title" class="modal-title"></h2>
+        <button id="detail-close" class="btn btn-ghost" aria-label="Schließen">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="detail-status" class="detail-status"></div>
+        <div id="detail-cats" class="detail-cats"></div>
+        <dl id="detail-meta" class="detail-meta"></dl>
+        <div id="detail-actions" class="detail-actions"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Vorschau-Overlay -->
+  <div id="viewer" class="viewer" hidden>
+    <div class="viewer-bar">
+      <span id="viewer-title" class="viewer-title"></span>
+      <div class="viewer-actions">
+        <button id="viewer-piano" class="btn btn-primary" aria-label="Piano Mode">🎹 Piano Mode</button>
+        <a id="viewer-source" class="btn btn-ghost" hidden>Originalnoten</a>
+        <a id="viewer-download" class="btn btn-ghost" download>Download</a>
+        <button id="viewer-close" class="btn btn-ghost" aria-label="Schließen">✕</button>
+      </div>
+    </div>
+    <div class="viewer-body">
+      <iframe id="viewer-frame" title="PDF Vorschau"></iframe>
+    </div>
+  </div>
+
+  <!-- Piano Mode: Vollbild-Noten, Tippen rechts/links = Seite vor/zurück -->
+  <div id="piano" class="piano" hidden>
+    <canvas id="piano-canvas" class="piano-canvas"></canvas>
+
+    <button class="piano-zone piano-prev" id="piano-prev" aria-label="Vorherige Seite"></button>
+    <button class="piano-zone piano-next" id="piano-next" aria-label="Nächste Seite"></button>
+
+    <div id="piano-hud" class="piano-hud">
+      <span id="piano-title" class="piano-title"></span>
+      <span id="piano-page" class="piano-page"></span>
+      <button id="piano-close" class="piano-close" aria-label="Schließen">✕</button>
+    </div>
+
+    <div id="piano-loading" class="piano-loading" hidden>Lädt…</div>
+  </div>
+
+  <!-- Hinzufügen / Bearbeiten -->
+  <div id="add-modal" class="modal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="add-modal-title" class="modal-title">Noten hinzufügen</h2>
+        <button id="add-close" class="btn btn-ghost" aria-label="Schließen">✕</button>
+      </div>
+
+      <form id="add-form" class="modal-body">
+        <label class="field">
+          <span class="field-label">Titel *</span>
+          <input id="add-title" name="title" type="text" required
+                 placeholder="z.B. Aria Math" autocomplete="off" />
+        </label>
+
+        <div class="field">
+          <span class="field-label">Kategorien</span>
+          <div id="add-cats" class="add-cats" role="group" aria-label="Kategorien"></div>
+          <div class="newcat">
+            <input id="newcat-name" type="text" placeholder="Neue Kategorie…" autocomplete="off" />
+            <input id="newcat-color" type="color" value="#6ea8fe" aria-label="Farbe der Kategorie" />
+            <button type="button" id="newcat-add" class="btn btn-ghost" title="Kategorie anlegen">＋</button>
+          </div>
+        </div>
+
+        <label class="field">
+          <span class="field-label">YouTube-Link (optional)</span>
+          <input id="add-youtube" name="youtube" type="url"
+                 placeholder="https://www.youtube.com/…" autocomplete="off" />
+        </label>
+
+        <label class="field">
+          <span class="field-label">Originalnoten-Link (optional)</span>
+          <input id="add-source" name="source" type="url"
+                 placeholder="https://…" autocomplete="off" />
+        </label>
+
+        <label class="field">
+          <span class="field-label">PDF hochladen (optional)</span>
+          <input id="add-file" name="pdf" type="file" accept="application/pdf,.pdf" />
+          <span class="field-hint">Mit PDF = „Have it", ohne PDF = „Don't have it" (nur Link).</span>
+        </label>
+
+        <div id="add-pdf-current" class="field pdf-current" hidden>
+          <label class="checkline">
+            <input type="checkbox" id="add-remove-pdf" />
+            <span>Vorhandenes PDF entfernen (wird wieder „Don't have it")</span>
+          </label>
+        </div>
+
+        <p id="add-error" class="add-error" hidden></p>
+
+        <div class="modal-foot">
+          <button type="button" id="add-cancel" class="btn btn-ghost">Abbrechen</button>
+          <button type="submit" id="add-submit" class="btn btn-primary">Speichern</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script src="piano.js" type="module"></script>
+</body>
+</html>

@@ -1,0 +1,294 @@
+package main
+
+// REST-API (Fiber) + Auslieferung des Frontends.
+// Jeder mit Zugriff auf die Seite kann Noten sehen UND hinzufügen/bearbeiten.
+
+import (
+	"io"
+	"log"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/gofiber/fiber/v2"
+)
+
+type Piece struct {
+	ID          int      `json:"id"`
+	Title       string   `json:"title"`
+	Categories  []string `json:"categories"`
+	Source      string   `json:"source"`
+	Youtube     string   `json:"youtube"`
+	HasPDF      bool     `json:"has_pdf"`
+	PdfFilename *string  `json:"pdf_filename"`
+}
+
+func sanitize(s string) string {
+	return strings.NewReplacer("\"", "", "\\", "", "\r", "", "\n", "").Replace(s)
+}
+
+// Kategorien aus dem (mehrfach vorkommenden) Formularfeld einsammeln
+func normCats(vals []string) []string {
+	out := []string{}
+	for _, v := range vals {
+		for _, part := range strings.Split(v, ",") {
+			if p := strings.TrimSpace(part); p != "" {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}
+
+func formCats(c *fiber.Ctx) []string {
+	if form, err := c.MultipartForm(); err == nil {
+		return normCats(form.Value["categories"])
+	}
+	return normCats([]string{c.FormValue("categories")})
+}
+
+// PDF aus dem Upload lesen; gibt nil zurück, wenn keins dabei ist
+func readPDF(c *fiber.Ctx) (data []byte, fname, mime *string) {
+	fh, err := c.FormFile("pdf")
+	if err != nil || fh == nil {
+		return nil, nil, nil
+	}
+	f, err := fh.Open()
+	if err != nil {
+		return nil, nil, nil
+	}
+	defer f.Close()
+	b, err := io.ReadAll(f)
+	if err != nil || len(b) == 0 {
+		return nil, nil, nil
+	}
+	name := fh.Filename
+	m := fh.Header.Get("Content-Type")
+	if m == "" {
+		m = "application/pdf"
+	}
+	return b, &name, &m
+}
+
+// ---------------- Kategorien ----------------
+func getCategories(c *fiber.Ctx) error {
+	rows, err := pool.Query(c.UserContext(), "SELECT name, color FROM categories ORDER BY name")
+	if err != nil {
+		return fiber.ErrInternalServerError
+	}
+	defer rows.Close()
+	type Cat struct {
+		Name  string `json:"name"`
+		Color string `json:"color"`
+	}
+	list := []Cat{}
+	for rows.Next() {
+		var ct Cat
+		if err := rows.Scan(&ct.Name, &ct.Color); err != nil {
+			return fiber.ErrInternalServerError
+		}
+		list = append(list, ct)
+	}
+	return c.JSON(list)
+}
+
+func postCategory(c *fiber.Ctx) error {
+	var body struct {
+		Name  string `json:"name"`
+		Color string `json:"color"`
+	}
+	if err := c.BodyParser(&body); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "ungültige Anfrage"})
+	}
+	name := strings.TrimSpace(body.Name)
+	if name == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "Name fehlt"})
+	}
+	color := strings.TrimSpace(body.Color)
+	if err := upsertCategory(c.UserContext(), name, color); err != nil {
+		return fiber.ErrInternalServerError
+	}
+	return c.Status(201).JSON(fiber.Map{"name": name, "color": color})
+}
+
+func deleteCategory(c *fiber.Ctx) error {
+	name, err := url.PathUnescape(c.Params("name"))
+	if err != nil {
+		name = c.Params("name")
+	}
+	if _, err := pool.Exec(c.UserContext(), "DELETE FROM categories WHERE name = $1", name); err != nil {
+		return fiber.ErrInternalServerError
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
+// ---------------- Stücke ----------------
+func getPieces(c *fiber.Ctx) error {
+	rows, err := pool.Query(c.UserContext(),
+		`SELECT id, title, categories, source, youtube,
+		        (pdf_data IS NOT NULL), pdf_filename
+		 FROM pieces ORDER BY title ASC`)
+	if err != nil {
+		return fiber.ErrInternalServerError
+	}
+	defer rows.Close()
+	list := []Piece{}
+	for rows.Next() {
+		var p Piece
+		if err := rows.Scan(&p.ID, &p.Title, &p.Categories, &p.Source, &p.Youtube, &p.HasPDF, &p.PdfFilename); err != nil {
+			return fiber.ErrInternalServerError
+		}
+		list = append(list, p)
+	}
+	return c.JSON(list)
+}
+
+func getPDF(c *fiber.Ctx) error {
+	id, err := strconv.Atoi(c.Params("id"))
+	if err != nil {
+		return c.Status(400).SendString("ungültige ID")
+	}
+	var data []byte
+	var fname, mime *string
+	err = pool.QueryRow(c.UserContext(),
+		"SELECT pdf_data, pdf_filename, pdf_mime FROM pieces WHERE id = $1", id).
+		Scan(&data, &fname, &mime)
+	if err != nil || data == nil {
+		return c.Status(404).SendString("Kein PDF vorhanden")
+	}
+	ct := "application/pdf"
+	if mime != nil && *mime != "" {
+		ct = *mime
+	}
+	c.Set("Content-Type", ct)
+	disp := "inline"
+	if c.Query("dl") != "" {
+		disp = "attachment"
+	}
+	name := "noten.pdf"
+	if fname != nil && *fname != "" {
+		name = sanitize(*fname)
+	}
+	c.Set("Content-Disposition", disp+`; filename="`+name+`"`)
+	return c.Send(data)
+}
+
+func postPiece(c *fiber.Ctx) error {
+	title := strings.TrimSpace(c.FormValue("title"))
+	if title == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "Titel fehlt"})
+	}
+	cats := formCats(c)
+	if err := ensureCategories(c.UserContext(), cats); err != nil {
+		return fiber.ErrInternalServerError
+	}
+	source := strings.TrimSpace(c.FormValue("source"))
+	youtube := strings.TrimSpace(c.FormValue("youtube"))
+	data, fname, mime := readPDF(c)
+
+	var id int
+	if err := pool.QueryRow(c.UserContext(),
+		`INSERT INTO pieces (title, categories, source, youtube, pdf_data, pdf_filename, pdf_mime)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+		title, cats, source, youtube, data, fname, mime).Scan(&id); err != nil {
+		log.Println("postPiece:", err)
+		return fiber.ErrInternalServerError
+	}
+	return c.Status(201).JSON(Piece{
+		ID: id, Title: title, Categories: cats, Source: source,
+		Youtube: youtube, HasPDF: data != nil, PdfFilename: fname,
+	})
+}
+
+func putPiece(c *fiber.Ctx) error {
+	id, err := strconv.Atoi(c.Params("id"))
+	if err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "ungültige ID"})
+	}
+	title := strings.TrimSpace(c.FormValue("title"))
+	if title == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "Titel fehlt"})
+	}
+	cats := formCats(c)
+	if err := ensureCategories(c.UserContext(), cats); err != nil {
+		return fiber.ErrInternalServerError
+	}
+	source := strings.TrimSpace(c.FormValue("source"))
+	youtube := strings.TrimSpace(c.FormValue("youtube"))
+	data, fname, mime := readPDF(c)
+	removePdf := c.FormValue("remove_pdf") != ""
+
+	ctx := c.UserContext()
+	switch {
+	case data != nil:
+		// Neues PDF -> ersetzt vorhandenes; wird automatisch "Have it"
+		_, err = pool.Exec(ctx,
+			`UPDATE pieces SET title=$1, categories=$2, source=$3, youtube=$4,
+			        pdf_data=$5, pdf_filename=$6, pdf_mime=$7 WHERE id=$8`,
+			title, cats, source, youtube, data, fname, mime, id)
+	case removePdf:
+		// PDF entfernen -> wird wieder "Don't have it"
+		_, err = pool.Exec(ctx,
+			`UPDATE pieces SET title=$1, categories=$2, source=$3, youtube=$4,
+			        pdf_data=NULL, pdf_filename=NULL, pdf_mime=NULL WHERE id=$5`,
+			title, cats, source, youtube, id)
+	default:
+		_, err = pool.Exec(ctx,
+			`UPDATE pieces SET title=$1, categories=$2, source=$3, youtube=$4 WHERE id=$5`,
+			title, cats, source, youtube, id)
+	}
+	if err != nil {
+		log.Println("putPiece:", err)
+		return fiber.ErrInternalServerError
+	}
+
+	var p Piece
+	if err := pool.QueryRow(ctx,
+		`SELECT id, title, categories, source, youtube, (pdf_data IS NOT NULL), pdf_filename
+		 FROM pieces WHERE id = $1`, id).
+		Scan(&p.ID, &p.Title, &p.Categories, &p.Source, &p.Youtube, &p.HasPDF, &p.PdfFilename); err != nil {
+		return c.Status(404).JSON(fiber.Map{"error": "nicht gefunden"})
+	}
+	return c.JSON(p)
+}
+
+func deletePiece(c *fiber.Ctx) error {
+	id, err := strconv.Atoi(c.Params("id"))
+	if err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "ungültige ID"})
+	}
+	if _, err := pool.Exec(c.UserContext(), "DELETE FROM pieces WHERE id = $1", id); err != nil {
+		return fiber.ErrInternalServerError
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func main() {
+	if err := initDB(); err != nil {
+		log.Fatal("Start fehlgeschlagen: ", err)
+	}
+	defer pool.Close()
+
+	app := fiber.New(fiber.Config{
+		BodyLimit: 50 * 1024 * 1024, // große PDFs erlauben
+	})
+
+	app.Get("/api/categories", getCategories)
+	app.Post("/api/categories", postCategory)
+	app.Delete("/api/categories/:name", deleteCategory)
+
+	app.Get("/api/pieces", getPieces)
+	app.Get("/api/pieces/:id/pdf", getPDF)
+	app.Post("/api/pieces", postPiece)
+	app.Put("/api/pieces/:id", putPiece)
+	app.Delete("/api/pieces/:id", deletePiece)
+
+	// Frontend (statische Dateien) zuletzt registrieren
+	app.Static("/", env("FRONTEND_DIR", "/frontend"))
+
+	port := env("PORT", "3000")
+	log.Println("Piano Noten läuft auf Port " + port)
+	if err := app.Listen(":" + port); err != nil {
+		log.Fatal(err)
+	}
+}

@@ -1,0 +1,11 @@
+# Keine PDFs/Noten im Repo – die werden ausschließlich über die Datenbank
+# verwaltet und liegen nur auf dem hostenden Gerät (Volume "pgdata").
+*.pdf
+seed-pdfs/
+
+# Go-Build-Artefakte
+backend/piano
+
+# Sonstiges
+*.log
+.DS_Store

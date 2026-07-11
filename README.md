@@ -38,26 +38,24 @@ Beispiel-Einträgen in die DB eingespielt. Danach lebt alles in der DB
 
 ## Hosten unter piano.offlinebot.xyz (Cloudflare Tunnel)
 
-Kein Portforwarding nötig – der `cloudflared`-Container verbindet sich raus zu
-Cloudflare, HTTPS macht Cloudflare.
+Es wird **kein eigener Tunnel-Container** mitgeliefert – der vorhandene
+`cloudflared` (Tunnel „home-server") wird einfach mitbenutzt. In
+**Cloudflare Zero Trust → Networks → Tunnels → home-server → Public Hostnames**
+eine neue Route anlegen:
 
-1. In **Cloudflare Zero Trust → Networks → Tunnels** einen Tunnel anlegen
-   (Connector: *Docker*) und den **Token** kopieren.
-2. Token hinterlegen:
-   ```bash
-   cp .env.example .env      # dann CLOUDFLARE_TUNNEL_TOKEN=... eintragen
-   ```
-3. Im Tunnel eine **Public Hostname** anlegen:
-   - Subdomain/Domain: `piano.offlinebot.xyz`
-   - Service: **HTTP** → `http://web:3000`
-     (intern im Compose-Netz; **nicht** 8567 – das ist nur der lokale Host-Port)
-4. Starten – inklusive Tunnel:
-   ```bash
-   docker compose --profile tunnel up -d --build
-   ```
+- **Subdomain:** `piano` · **Domain:** `offlinebot.xyz`
+- **Service:** `HTTP` → Origin siehe unten
 
-Ohne `--profile tunnel` startet alles wie gehabt lokal (nur `:8567`), der
-Tunnel-Container bleibt aus.
+Da `cloudflared` in einem eigenen Container läuft, zeigt `localhost` dort auf den
+Container selbst – nicht auf den Host. Deshalb eine der beiden Varianten:
+
+- **Einfach:** Host-IP verwenden → `http://<host-lan-ip>:8567`
+- **Sauber:** beide Container ins selbe Docker-Netz hängen und
+  `http://web:3000` nutzen (interner Compose-Name, der lokale Port 8567 ist dann
+  egal).
+
+DNS (CNAME) und HTTPS legt Cloudflare beim Speichern automatisch an –
+kein Portforwarding im Router nötig.
 
 ## API (kurz)
 

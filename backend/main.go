@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -350,6 +351,16 @@ func main() {
 		BodyLimit: 50 * 1024 * 1024, // große PDFs erlauben
 	})
 
+	// Kein Caching für HTML/JS/CSS -> Updates kommen nach jedem Deploy sofort an
+	app.Use(func(c *fiber.Ctx) error {
+		p := c.Path()
+		if p == "/" || strings.HasSuffix(p, ".html") ||
+			strings.HasSuffix(p, ".js") || strings.HasSuffix(p, ".css") {
+			c.Set("Cache-Control", "no-cache, no-store, must-revalidate")
+		}
+		return c.Next()
+	})
+
 	// Öffentliche Auth-Routen
 	app.Post("/api/register", register)
 	app.Post("/api/login", login)
@@ -385,8 +396,12 @@ func main() {
 	admin.Post("/users/:id/role", setUserRole)
 	admin.Delete("/users/:id", deleteUser)
 
-	// Frontend (statische Dateien) zuletzt registrieren
-	app.Static("/", env("FRONTEND_DIR", "/frontend"))
+	// Frontend (statische Dateien) zuletzt registrieren.
+	// CacheDuration -1 => Static setzt KEIN eigenes Cache-Control (unsere no-cache-
+	// Middleware greift), damit Deploys sofort sichtbar sind.
+	app.Static("/", env("FRONTEND_DIR", "/frontend"), fiber.Static{
+		CacheDuration: -1 * time.Second,
+	})
 
 	port := env("PORT", "3000")
 	log.Println("Piano Noten läuft auf Port " + port)

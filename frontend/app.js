@@ -16,6 +16,9 @@ const emptyEl    = document.getElementById("empty");
 const filterReset = document.getElementById("filter-reset");
 const viewAllBtn = document.getElementById("view-all");
 const viewArchiveBtn = document.getElementById("view-archive");
+const viewWishesBtn = document.getElementById("view-wishes");
+const wishBadge = document.getElementById("wish-badge");
+const toastEl = document.getElementById("toast");
 
 const viewer     = document.getElementById("viewer");
 const vFrame     = document.getElementById("viewer-frame");
@@ -44,6 +47,7 @@ const newcatColor   = document.getElementById("newcat-color");
 const newcatAdd     = document.getElementById("newcat-add");
 const addPdfCurrent = document.getElementById("add-pdf-current");
 const removePdfChk  = document.getElementById("add-remove-pdf");
+const newcatRow     = document.querySelector(".newcat");
 
 /* Detail */
 const detailModal   = document.getElementById("detail-modal");
@@ -56,10 +60,19 @@ const detailClose   = document.getElementById("detail-close");
 let activeFilters = new Set();
 let query = "";
 let PIECES = [];
-let archiveView = false;
+let view = "all";         // "all" | "archive" | "wishes"
 let currentUser = null;   // wird von auth.js gesetzt
 
 function isAuthed() { return !!currentUser; }
+
+/* Kleiner Hinweis-Toast unten */
+let toastTimer = null;
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove("show"), 4000);
+}
 
 /* Besitzt das Stück ein PDF? */
 function hasPdf(piece) { return !!(piece.pdf && piece.pdf.trim()); }
@@ -85,7 +98,7 @@ async function loadCategories() {
 }
 
 async function loadPieces() {
-  const url = archiveView ? "/api/archive" : "/api/pieces";
+  const url = view === "archive" ? "/api/archive" : view === "wishes" ? "/api/wishes" : "/api/pieces";
   try {
     const res = await fetch(url);
     if (!res.ok) throw new Error("HTTP " + res.status);
@@ -151,15 +164,18 @@ function resetFilters() {
 }
 filterReset.addEventListener("click", resetFilters);
 
-/* Ansicht wechseln: Alle <-> Archiv */
-function setView(archive) {
-  archiveView = archive && isAuthed();
-  viewAllBtn.classList.toggle("active", !archiveView);
-  viewArchiveBtn.classList.toggle("active", archiveView);
+/* Ansicht wechseln: Alle / Wünsche / Archiv */
+function setView(mode) {
+  if ((mode === "archive" || mode === "wishes") && !isAuthed()) mode = "all";
+  view = mode;
+  viewAllBtn.classList.toggle("active", view === "all");
+  viewWishesBtn.classList.toggle("active", view === "wishes");
+  viewArchiveBtn.classList.toggle("active", view === "archive");
   loadPieces();
 }
-viewAllBtn.addEventListener("click", () => setView(false));
-viewArchiveBtn.addEventListener("click", () => setView(true));
+viewAllBtn.addEventListener("click", () => setView("all"));
+viewWishesBtn.addEventListener("click", () => setView("wishes"));
+viewArchiveBtn.addEventListener("click", () => setView("archive"));
 
 /* ===================================================================
  *  Suche + Filtern + Sortieren
@@ -253,20 +269,20 @@ function makeCard(piece) {
   const actions = document.createElement("div");
   actions.className = "card-actions";
 
-  if (archiveView && isAuthed()) {
+  // Kleine Karte: nur die wichtigste Aktion (Rest erst in der geöffneten Karte)
+  if (view === "wishes" && isAuthed()) {
+    actions.appendChild(iconBtn("act-btn approve-btn", "✓", "Bestätigen", () => approveWishClient(piece)));
+    actions.appendChild(iconBtn("act-btn reject-btn", "✕", "Ablehnen", () => rejectWishClient(piece)));
+  } else if (view === "archive" && isAuthed()) {
     actions.appendChild(iconBtn("act-btn restore-btn", "↩", "Wiederherstellen", () => restorePieceClient(piece)));
-  } else {
-    if (owned && isAuthed()) {
-      actions.appendChild(iconBtn("act-btn play-btn", PLAY_ICON, "Piano Mode", () => openPiano(piece)));
-    } else if (owned && !isAuthed()) {
-      actions.appendChild(iconBtn("act-btn lock-btn", "🔒", "Zum Ansehen anmelden", () => window.openAuth && window.openAuth()));
-    }
-    if (piece.youtube) {
-      actions.appendChild(iconBtn("act-btn yt-btn", YT_ICON, "Auf YouTube ansehen", () => openYoutube(piece)));
-    }
+  } else if (owned && isAuthed()) {
+    actions.appendChild(iconBtn("act-btn play-btn", PLAY_ICON, "Piano Mode", () => openPiano(piece)));
+  } else if (owned && !isAuthed()) {
+    actions.appendChild(iconBtn("act-btn lock-btn", "🔒", "Zum Ansehen anmelden", () => window.openAuth && window.openAuth()));
   }
 
-  card.append(body, actions);
+  card.append(body);
+  if (actions.children.length) card.append(actions);
 
   const activate = () => openDetail(piece);
   card.addEventListener("click", activate);
@@ -281,8 +297,10 @@ function render() {
   grid.innerHTML = "";
   pieces.forEach((p) => grid.appendChild(makeCard(p)));
   emptyEl.hidden = pieces.length > 0;
-  emptyEl.textContent = archiveView ? "Archiv ist leer." : "Keine Noten gefunden.";
-  const label = archiveView ? "im Archiv" : "Stücke";
+  emptyEl.textContent =
+    view === "archive" ? "Archiv ist leer." :
+    view === "wishes" ? "Keine offenen Wünsche." : "Keine Noten gefunden.";
+  const label = view === "archive" ? "im Archiv" : view === "wishes" ? "Wünsche" : "Stücke";
   countEl.textContent =
     pieces.length === PIECES.length
       ? `${pieces.length} ${label}`
@@ -352,7 +370,12 @@ function openDetail(piece) {
   // Werkzeuge (nur angemeldet)
   detailTools.innerHTML = "";
   if (isAuthed()) {
-    if (archiveView) {
+    if (view === "wishes") {
+      detailTools.appendChild(iconBtn("pill approve-pill", "✓ Bestätigen", "Bestätigen",
+        () => approveWishClient(piece).then((ok) => { if (ok) closeDetail(); })));
+      detailTools.appendChild(iconBtn("pill reject-pill", "✕ Ablehnen", "Ablehnen",
+        () => rejectWishClient(piece).then((ok) => { if (ok) closeDetail(); })));
+    } else if (view === "archive") {
       detailTools.appendChild(iconBtn("card-tool", "↩", "Wiederherstellen",
         () => restorePieceClient(piece).then((ok) => { if (ok) closeDetail(); })));
     } else {
@@ -404,8 +427,10 @@ function buildModalCats() {
 
 function openModal(piece) {
   editingId = piece ? piece.id : null;
-  modalTitleEl.textContent = piece ? "Noten bearbeiten" : "Noten hinzufügen";
-  addSubmit.textContent = piece ? "Aktualisieren" : "Speichern";
+  const wishMode = !isAuthed();
+  modalTitleEl.textContent = piece ? "Noten bearbeiten" : (wishMode ? "Wunsch äußern" : "Noten hinzufügen");
+  addSubmit.textContent = piece ? "Aktualisieren" : (wishMode ? "Wunsch senden" : "Speichern");
+  newcatRow.hidden = wishMode; // neue Kategorien nur für Angemeldete
   addTitleEl.value = piece ? piece.title : "";
   addSourceEl.value = piece ? piece.source : "";
   addYoutubeEl.value = piece ? piece.youtube : "";
@@ -460,6 +485,14 @@ async function submitModal(e) {
   if (editingId && removePdfChk.checked) fd.append("remove_pdf", "1");
   addSubmit.disabled = true;
   try {
+    if (!isAuthed()) {
+      // Nicht angemeldet -> als Wunsch einreichen
+      const res = await fetch("/api/wishes", { method: "POST", body: fd });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      closeModal();
+      showToast("Danke! Dein Wunsch wurde eingereicht und muss noch bestätigt werden.");
+      return;
+    }
     const url = editingId ? `/api/pieces/${editingId}` : "/api/pieces";
     const res = await fetch(url, { method: editingId ? "PUT" : "POST", body: fd });
     if (!res.ok) throw new Error("HTTP " + res.status);
@@ -489,6 +522,39 @@ async function restorePieceClient(piece) {
     await loadPieces();
     return true;
   } catch (err) { console.error(err); return false; }
+}
+
+async function approveWishClient(piece) {
+  try {
+    const res = await fetch(`/api/wishes/${piece.id}/approve`, { method: "POST" });
+    if (!res.ok && res.status !== 204) throw new Error("HTTP " + res.status);
+    await loadPieces();
+    updateWishBadge();
+    showToast(`„${piece.title}" wurde übernommen.`);
+    return true;
+  } catch (err) { console.error(err); return false; }
+}
+
+async function rejectWishClient(piece) {
+  if (!window.confirm(`Wunsch „${piece.title}" ablehnen?`)) return false;
+  try {
+    const res = await fetch(`/api/wishes/${piece.id}/reject`, { method: "POST" });
+    if (!res.ok && res.status !== 204) throw new Error("HTTP " + res.status);
+    await loadPieces();
+    updateWishBadge();
+    return true;
+  } catch (err) { console.error(err); return false; }
+}
+
+async function updateWishBadge() {
+  if (!isAuthed()) { wishBadge.hidden = true; return; }
+  try {
+    const res = await fetch("/api/wishes");
+    if (!res.ok) return;
+    const wishes = await res.json();
+    wishBadge.textContent = wishes.length;
+    wishBadge.hidden = wishes.length === 0;
+  } catch (_) {}
 }
 
 function setupModal() {
@@ -551,9 +617,15 @@ searchEl.addEventListener("input", () => { query = searchEl.value; render(); });
  * =================================================================== */
 function applyAuth(user) {
   currentUser = user || null;
-  addBtn.hidden = !currentUser;
+  // Add-Button: angemeldet = "Hinzufügen", sonst = "Wunsch äußern"
+  addBtn.hidden = false;
+  addBtn.innerHTML = currentUser
+    ? '<span aria-hidden="true">＋</span> Hinzufügen'
+    : '<span aria-hidden="true">＋</span> Wunsch äußern';
   viewArchiveBtn.hidden = !currentUser;
-  if (!currentUser && archiveView) { setView(false); return; }
+  viewWishesBtn.hidden = !currentUser;
+  updateWishBadge();
+  if (!currentUser && view !== "all") { setView("all"); return; }
   render();
 }
 window.applyAuth = applyAuth;

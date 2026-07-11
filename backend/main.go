@@ -124,11 +124,12 @@ func deleteCategory(c *fiber.Ctx) error {
 
 // ---------------- Stücke ----------------
 // Öffentlich lesbar: Übersicht (Titel, Kategorien, Links) – aber NICHT die PDFs.
-func queryPieces(c *fiber.Ctx, archived bool) error {
+// where ist ein fester, interner String (keine Nutzereingabe) -> kein Injection-Risiko.
+func queryPiecesWhere(c *fiber.Ctx, where string) error {
 	rows, err := pool.Query(c.UserContext(),
 		`SELECT id, title, categories, source, youtube,
 		        (pdf_data IS NOT NULL), pdf_filename
-		 FROM pieces WHERE archived = $1 ORDER BY title ASC`, archived)
+		 FROM pieces WHERE `+where+` ORDER BY title ASC`)
 	if err != nil {
 		return fiber.ErrInternalServerError
 	}
@@ -144,8 +145,9 @@ func queryPieces(c *fiber.Ctx, archived bool) error {
 	return c.JSON(list)
 }
 
-func getPieces(c *fiber.Ctx) error  { return queryPieces(c, false) }
-func getArchive(c *fiber.Ctx) error { return queryPieces(c, true) }
+func getPieces(c *fiber.Ctx) error  { return queryPiecesWhere(c, "wish = false AND archived = false") }
+func getArchive(c *fiber.Ctx) error { return queryPiecesWhere(c, "archived = true AND wish = false") }
+func getWishes(c *fiber.Ctx) error  { return queryPiecesWhere(c, "wish = true") }
 
 func getPDF(c *fiber.Ctx) error {
 	id, err := strconv.Atoi(c.Params("id"))
@@ -279,6 +281,65 @@ func restorePiece(c *fiber.Ctx) error {
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
+// ---------------- Wünsche ----------------
+// Öffentlich: jeder (auch ohne Login) kann etwas vorschlagen.
+func postWish(c *fiber.Ctx) error {
+	title := strings.TrimSpace(c.FormValue("title"))
+	if title == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "Titel fehlt"})
+	}
+	cats := formCats(c)
+	_ = ensureCategories(c.UserContext(), cats)
+	source := strings.TrimSpace(c.FormValue("source"))
+	youtube := strings.TrimSpace(c.FormValue("youtube"))
+	data, fname, mime := readPDF(c)
+	if _, err := pool.Exec(c.UserContext(),
+		`INSERT INTO pieces (title, categories, source, youtube, pdf_data, pdf_filename, pdf_mime, wish)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, true)`,
+		title, cats, source, youtube, data, fname, mime); err != nil {
+		log.Println("postWish:", err)
+		return fiber.ErrInternalServerError
+	}
+	return c.Status(201).JSON(fiber.Map{"message": "Wunsch eingereicht – muss noch bestätigt werden."})
+}
+
+// Angemeldete Nutzer bestätigen einen Wunsch -> wird zur echten Note.
+func approveWish(c *fiber.Ctx) error {
+	id, err := strconv.Atoi(c.Params("id"))
+	if err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "ungültige ID"})
+	}
+	if _, err := pool.Exec(c.UserContext(),
+		"UPDATE pieces SET wish = false WHERE id = $1 AND wish = true", id); err != nil {
+		return fiber.ErrInternalServerError
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
+// Ablehnen: mit PDF -> ins Archiv (nichts geht verloren), ohne PDF -> löschen.
+func rejectWish(c *fiber.Ctx) error {
+	id, err := strconv.Atoi(c.Params("id"))
+	if err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "ungültige ID"})
+	}
+	var hasPDF bool
+	if err := pool.QueryRow(c.UserContext(),
+		"SELECT pdf_data IS NOT NULL FROM pieces WHERE id = $1 AND wish = true", id).Scan(&hasPDF); err != nil {
+		return c.SendStatus(fiber.StatusNoContent) // schon weg / nicht gefunden
+	}
+	if hasPDF {
+		_, err = pool.Exec(c.UserContext(),
+			"UPDATE pieces SET wish = false, archived = true WHERE id = $1", id)
+	} else {
+		_, err = pool.Exec(c.UserContext(),
+			"DELETE FROM pieces WHERE id = $1 AND wish = true", id)
+	}
+	if err != nil {
+		return fiber.ErrInternalServerError
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
 func main() {
 	if err := initDB(); err != nil {
 		log.Fatal("Start fehlgeschlagen: ", err)
@@ -298,8 +359,10 @@ func main() {
 	// Öffentlich lesbar: Übersicht & Kategorien (aber KEINE PDFs!)
 	app.Get("/api/pieces", getPieces)
 	app.Get("/api/categories", getCategories)
+	// Öffentlich: Wunsch einreichen (auch ohne Login)
+	app.Post("/api/wishes", postWish)
 
-	// Geschützt: PDFs, Änderungen und Archiv – nur für angemeldete Nutzer.
+	// Geschützt: PDFs, Änderungen, Archiv und Wunsch-Freigabe – nur angemeldet.
 	// Ohne Login gibt es KEINEN Zugriff auf die Noten selbst.
 	api := app.Group("/api", requireAuth)
 	api.Get("/pieces/:id/pdf", getPDF)
@@ -308,6 +371,9 @@ func main() {
 	api.Delete("/pieces/:id", archivePiece)
 	api.Post("/pieces/:id/restore", restorePiece)
 	api.Get("/archive", getArchive)
+	api.Get("/wishes", getWishes)
+	api.Post("/wishes/:id/approve", approveWish)
+	api.Post("/wishes/:id/reject", rejectWish)
 	api.Post("/categories", postCategory)
 	api.Delete("/categories/:name", deleteCategory)
 

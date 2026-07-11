@@ -84,6 +84,9 @@ func initDB() error {
 	if _, err = pool.Exec(ctx, `ALTER TABLE pieces ADD COLUMN IF NOT EXISTS archived BOOLEAN NOT NULL DEFAULT false;`); err != nil {
 		return err
 	}
+	if _, err = pool.Exec(ctx, `ALTER TABLE pieces ADD COLUMN IF NOT EXISTS wish BOOLEAN NOT NULL DEFAULT false;`); err != nil {
+		return err
+	}
 
 	// Auth-Tabellen + Admin anlegen
 	if err = initAuth(ctx); err != nil {

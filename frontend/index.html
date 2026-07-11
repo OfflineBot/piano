@@ -26,7 +26,7 @@
         />
       </div>
 
-      <button id="add-btn" class="btn btn-primary add-btn" aria-label="Noten hinzufügen" hidden>
+      <button id="add-btn" class="btn btn-primary add-btn" aria-label="Noten hinzufügen">
         <span aria-hidden="true">＋</span> Hinzufügen
       </button>
 
@@ -44,6 +44,9 @@
     <aside class="sidebar">
       <nav class="side-nav">
         <button id="view-all" class="side-item active" type="button">Alle Noten</button>
+        <button id="view-wishes" class="side-item" type="button" hidden>
+          💡 Wünsche <span id="wish-badge" class="side-badge" hidden>0</span>
+        </button>
         <button id="view-archive" class="side-item" type="button" hidden>🗄 Archiv</button>
       </nav>
 
@@ -204,6 +207,8 @@
       </div>
     </div>
   </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
   <script src="app.js"></script>

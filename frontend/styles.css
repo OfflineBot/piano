@@ -906,7 +906,7 @@ main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
 .card-body { padding: 16px 16px 10px; flex: 1 1 auto; display: flex; flex-direction: column; gap: 10px; }
 .card-title { font-size: 1.05rem; font-weight: 600; line-height: 1.25; color: var(--text); }
 .card-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
-.card-actions { display: flex; gap: 8px; padding: 0 14px 14px; align-items: center; }
+.card-actions { display: flex; gap: 8px; padding: 0 14px 14px; align-items: center; justify-content: flex-end; }
 
 /* Nicht vorhandene Noten: ausgegraut statt rot */
 .card.dim { opacity: 0.5; }
@@ -914,13 +914,25 @@ main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
 
 .tag {
   --c: var(--accent);
-  font-size: 0.72rem;
-  padding: 2px 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 4px 12px;
   border-radius: 999px;
-  color: color-mix(in srgb, var(--c) 82%, #fff);
-  background: color-mix(in srgb, var(--c) 18%, transparent);
-  border: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+  color: var(--text);
+  background: color-mix(in srgb, var(--c) 14%, var(--bg-elev-2));
+  border: 1px solid color-mix(in srgb, var(--c) 32%, transparent);
 }
+.tag::before {
+  content: "";
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--c);
+  flex: none;
+}
+.detail-cats .tag { font-size: 0.82rem; padding: 5px 13px; }
 
 /* Icon-Aktionen auf den Karten */
 .act-btn {
@@ -933,8 +945,8 @@ main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
 .act-btn:hover { transform: translateY(-1px); }
 .act-btn:active { transform: scale(0.95); }
 .act-btn svg { display: block; }
-.play-btn { border-radius: 50%; background: var(--accent-strong); border-color: var(--accent-strong); color: #fff; padding-left: 2px; }
-.play-btn:hover { background: var(--accent); }
+.play-btn { border-radius: 50%; background: transparent; border-color: rgba(255, 255, 255, 0.3); color: var(--accent); padding-left: 3px; }
+.play-btn:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .yt-btn { background: #ff0000; border-color: #ff0000; color: #fff; }
 .yt-btn:hover { background: #e60000; }
 .lock-btn:hover { border-color: var(--accent); }
@@ -953,7 +965,8 @@ main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
 .detail-card { max-width: 660px; }
 .detail-body { gap: 18px; }
 .detail-cats { display: flex; flex-wrap: wrap; gap: 8px; }
-.detail-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.detail-actions { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.detail-actions .pill { width: 100%; justify-content: flex-start; }
 .detail-lock { width: 100%; margin: 0; color: var(--text-dim); font-size: 0.92rem; }
 .detail-tools { display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--border); padding-top: 14px; }
 
@@ -976,3 +989,42 @@ main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
 /* Auth als Dialog (nicht mehr Vollbild-Gate) */
 .auth-card { max-width: 400px; padding: 0; box-shadow: var(--shadow); }
 .auth-tabs { margin-top: 0; }
+
+/* ---- Wünsche: Badge, Approve/Reject, Toast ---- */
+.side-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 20px; height: 20px; padding: 0 6px;
+  margin-left: auto;
+  border-radius: 999px;
+  background: #d29922; color: #1a1200;
+  font-size: 0.74rem; font-weight: 700;
+}
+.approve-btn { color: #3fb950; }
+.approve-btn:hover { border-color: #3fb950; background: color-mix(in srgb, #3fb950 14%, transparent); }
+.reject-btn { color: #e5534b; }
+.reject-btn:hover { border-color: #e5534b; background: color-mix(in srgb, #e5534b 14%, transparent); }
+
+.pill.approve-pill { background: #2ea043; border-color: #2ea043; color: #fff; }
+.pill.approve-pill:hover { background: #3fb950; }
+.pill.reject-pill { color: #e5534b; }
+.pill.reject-pill:hover { border-color: #e5534b; }
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translate(-50%, 20px);
+  z-index: 1200;
+  max-width: min(92vw, 460px);
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: var(--bg-elev-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-size: 0.92rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s, transform 0.25s;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }

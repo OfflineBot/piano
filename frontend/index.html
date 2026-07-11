@@ -9,7 +9,7 @@
   <title>Piano Noten</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body>
+<body class="gated">
   <header class="topbar">
     <div class="topbar-inner">
       <h1 class="logo">🎹 Piano Noten</h1>
@@ -50,6 +50,12 @@
       <button id="add-btn" class="btn btn-primary add-btn" aria-label="Noten hinzufügen">
         <span aria-hidden="true">＋</span> Hinzufügen
       </button>
+
+      <div class="user-area" id="user-area">
+        <button id="admin-btn" class="btn btn-ghost" hidden>🛡 Admin</button>
+        <span id="user-name" class="user-name"></span>
+        <button id="logout-btn" class="btn btn-ghost">Logout</button>
+      </div>
     </div>
 
     <div id="active-bar" class="active-bar" hidden></div>
@@ -169,8 +175,39 @@
     </div>
   </div>
 
+  <!-- Login / Registrierung (ohne Anmeldung sieht man nichts) -->
+  <div id="auth" class="auth" hidden>
+    <div class="auth-card">
+      <h1 class="auth-logo">🎹 Piano Noten</h1>
+      <div class="auth-tabs">
+        <button id="tab-login" class="auth-tab active" type="button">Anmelden</button>
+        <button id="tab-register" class="auth-tab" type="button">Registrieren</button>
+      </div>
+      <form id="auth-form" class="auth-form">
+        <input id="auth-user" type="text" placeholder="Benutzername" autocomplete="username" required />
+        <input id="auth-pass" type="password" placeholder="Passwort" autocomplete="current-password" required />
+        <p id="auth-msg" class="auth-msg" hidden></p>
+        <button id="auth-submit" type="submit" class="btn btn-primary">Anmelden</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin-Dashboard: Benutzer freigeben/ablehnen -->
+  <div id="admin-modal" class="modal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 class="modal-title">🛡 Admin – Benutzer</h2>
+        <button id="admin-close" class="btn btn-ghost" aria-label="Schließen">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="admin-users" class="admin-users"></div>
+      </div>
+    </div>
+  </div>
+
   <script src="config.js"></script>
   <script src="app.js"></script>
+  <script src="auth.js"></script>
   <script src="piano.js" type="module"></script>
 </body>
 </html>

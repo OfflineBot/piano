@@ -668,13 +668,19 @@ searchEl.addEventListener("input", () => {
   render();
 });
 
-/* ---------- Start ---------- */
-async function boot() {
+/* ---------- Start ----------
+ * Wird von auth.js erst NACH erfolgreicher Anmeldung aufgerufen.
+ * Ohne Login werden keine Daten geladen (und die App ist ausgeblendet). */
+let appStarted = false;
+async function startApp() {
+  if (!appStarted) {
+    buildOwnFilters();
+    setupModal();
+    setupDetail();
+    appStarted = true;
+  }
   await loadCategories();
   buildFilters();
-  buildOwnFilters();
-  setupModal();
-  setupDetail();
   await loadPieces();
 }
-boot();
+window.startApp = startApp;

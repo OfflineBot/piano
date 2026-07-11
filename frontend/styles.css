@@ -696,3 +696,124 @@ main {
   margin-top: 4px;
 }
 .detail-actions .btn { text-decoration: none; }
+
+/* ===================================================================
+ *  Auth: Login-Gate, Benutzerbereich, Admin-Dashboard
+ * =================================================================== */
+
+/* Solange nicht angemeldet: App-Inhalt komplett ausblenden */
+body.gated .topbar,
+body.gated main { display: none; }
+
+.user-area {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: 8px;
+}
+.user-name {
+  color: var(--text-dim);
+  font-size: 0.9rem;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Login/Registrieren-Overlay */
+.auth {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--bg);
+}
+.auth[hidden] { display: none; }
+.auth-card {
+  width: 100%;
+  max-width: 360px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 24px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+.auth-logo {
+  margin: 0 0 18px;
+  font-size: 1.4rem;
+  text-align: center;
+}
+.auth-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 4px;
+}
+.auth-tab {
+  flex: 1;
+  padding: 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+.auth-tab.active {
+  background: var(--bg-elev-2);
+  color: var(--text);
+}
+.auth-form { display: flex; flex-direction: column; gap: 12px; }
+.auth-form input {
+  padding: 11px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.95rem;
+}
+.auth-form input:focus { outline: none; border-color: var(--accent); }
+.auth-form .btn { justify-content: center; padding: 11px; }
+.auth-msg {
+  margin: 0;
+  font-size: 0.85rem;
+  text-align: center;
+}
+.auth-msg.err { color: #e5534b; }
+.auth-msg.ok  { color: #3fb950; }
+
+/* Admin-Dashboard */
+.admin-users { display: flex; flex-direction: column; gap: 10px; }
+.admin-loading { color: var(--text-dim); }
+.admin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.admin-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.admin-name { font-weight: 600; }
+.admin-meta { font-size: 0.8rem; color: var(--text-dim); }
+.admin-status {
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  letter-spacing: 0.03em;
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+.admin-pending  { background: color-mix(in srgb, #d29922 25%, transparent); color: #e3b341; }
+.admin-approved { background: color-mix(in srgb, #3fb950 22%, transparent); color: #3fb950; }
+.admin-rejected { background: color-mix(in srgb, #e5534b 22%, transparent); color: #e5534b; }
+.admin-role { color: var(--accent); }
+.admin-acts { display: flex; gap: 6px; flex: none; }
+.admin-acts .btn { padding: 6px 10px; font-size: 0.85rem; }

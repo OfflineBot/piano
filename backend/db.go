@@ -82,6 +82,11 @@ func initDB() error {
 		return err
 	}
 
+	// Auth-Tabellen + Admin anlegen
+	if err = initAuth(ctx); err != nil {
+		return err
+	}
+
 	return seed(ctx)
 }
 

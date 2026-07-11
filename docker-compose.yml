@@ -25,6 +25,9 @@ services:
       PGPASSWORD: piano
       PGDATABASE: piano
       FRONTEND_DIR: /frontend
+      # Admin-Zugang (in .env setzen!). ADMIN_PASSWORD wird beim Start übernommen.
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
     ports:
       - "8567:3000"
     depends_on:

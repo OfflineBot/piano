@@ -273,15 +273,30 @@ func main() {
 		BodyLimit: 50 * 1024 * 1024, // große PDFs erlauben
 	})
 
-	app.Get("/api/categories", getCategories)
-	app.Post("/api/categories", postCategory)
-	app.Delete("/api/categories/:name", deleteCategory)
+	// Öffentliche Auth-Routen
+	app.Post("/api/register", register)
+	app.Post("/api/login", login)
+	app.Post("/api/logout", logout)
+	app.Get("/api/me", me)
 
-	app.Get("/api/pieces", getPieces)
-	app.Get("/api/pieces/:id/pdf", getPDF)
-	app.Post("/api/pieces", postPiece)
-	app.Put("/api/pieces/:id", putPiece)
-	app.Delete("/api/pieces/:id", deletePiece)
+	// Geschützt: nur für angemeldete & freigegebene Nutzer
+	api := app.Group("/api", requireAuth)
+	api.Get("/categories", getCategories)
+	api.Post("/categories", postCategory)
+	api.Delete("/categories/:name", deleteCategory)
+	api.Get("/pieces", getPieces)
+	api.Get("/pieces/:id/pdf", getPDF)
+	api.Post("/pieces", postPiece)
+	api.Put("/pieces/:id", putPiece)
+	api.Delete("/pieces/:id", deletePiece)
+
+	// Admin-Bereich
+	admin := app.Group("/api/admin", requireAuth, requireAdmin)
+	admin.Get("/users", listUsers)
+	admin.Post("/users/:id/approve", setUserStatus("approved"))
+	admin.Post("/users/:id/reject", setUserStatus("rejected"))
+	admin.Post("/users/:id/role", setUserRole)
+	admin.Delete("/users/:id", deleteUser)
 
 	// Frontend (statische Dateien) zuletzt registrieren
 	app.Static("/", env("FRONTEND_DIR", "/frontend"))

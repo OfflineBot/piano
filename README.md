@@ -25,6 +25,18 @@ Beim **ersten** Start werden die PDFs aus `seed-pdfs/` zusammen mit ein paar
 Beispiel-Einträgen in die DB eingespielt. Danach lebt alles in der DB
 (Volume `pgdata`) und `seed-pdfs/` wird nicht mehr gebraucht.
 
+## Anmeldung & Benutzer
+
+- **Ohne Login sieht man nichts** – die API ist geschützt, die Oberfläche bleibt
+  hinter dem Login-Screen.
+- **Registrieren ist offen**, neue Konten sind aber zunächst *pending* und müssen
+  vom **Admin freigegeben** werden (Button „🛡 Admin" → Benutzer freigeben/ablehnen,
+  zu Admin machen, löschen).
+- **Admin-Zugang** kommt aus `.env` (`cp .env.example .env`):
+  - `ADMIN_USERNAME` / `ADMIN_PASSWORD`
+  - `ADMIN_PASSWORD` wird bei **jedem Start** übernommen (praktischer Passwort-Reset).
+  - ⚠️ Standard ist `admin`/`admin` – **vor dem öffentlichen Hosten unbedingt ändern.**
+
 ## Features
 
 - **Have it / Don't have it** wird automatisch erkannt: PDF vorhanden → „Have it".

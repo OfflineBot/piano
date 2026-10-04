@@ -122,10 +122,17 @@ func userFromSession(c *fiber.Ctx) *User {
 	return &u
 }
 
+// Akzeptiert ein Session-Cookie (Browser) ODER ein API-Token
+// (Authorization: Bearer … / X-API-Key …) – siehe tokens.go.
 func requireAuth(c *fiber.Ctx) error {
 	u := userFromSession(c)
 	if u == nil {
-		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Nicht angemeldet"})
+		u = userFromAPIToken(c)
+	}
+	if u == nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+			"error": "Nicht angemeldet – Session-Cookie oder API-Token (Authorization: Bearer …) nötig",
+		})
 	}
 	c.Locals("user", u)
 	return c.Next()
@@ -221,6 +228,9 @@ func logout(c *fiber.Ctx) error {
 
 func me(c *fiber.Ctx) error {
 	u := userFromSession(c)
+	if u == nil {
+		u = userFromAPIToken(c)
+	}
 	if u == nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Nicht angemeldet"})
 	}

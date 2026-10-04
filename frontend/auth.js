@@ -24,6 +24,13 @@ const adminBtn  = document.getElementById("admin-btn");
 const adminModal = document.getElementById("admin-modal");
 const adminClose = document.getElementById("admin-close");
 const adminUsers = document.getElementById("admin-users");
+const adminTabUsers = document.getElementById("admin-tab-users");
+const adminTabTokens = document.getElementById("admin-tab-tokens");
+const adminTokensPane = document.getElementById("admin-tokens-pane");
+const adminTokens = document.getElementById("admin-tokens");
+const tokenName = document.getElementById("token-name");
+const tokenAdd = document.getElementById("token-add");
+const tokenFresh = document.getElementById("token-fresh");
 
 let authMode = "login";
 
@@ -202,10 +209,111 @@ function renderAdminUsers(users) {
   });
 }
 
+/* ---------- API-Tokens ---------- */
+/* Tokens erlauben automatisierte Uploads ohne Login. Der Klartext ist nur
+   genau einmal sichtbar – danach liegt serverseitig nur noch der Hash. */
+function setAdminTab(which) {
+  const users = which === "users";
+  adminTabUsers.classList.toggle("active", users);
+  adminTabTokens.classList.toggle("active", !users);
+  adminUsers.hidden = !users;
+  adminTokensPane.hidden = users;
+  if (users) loadAdminUsers(); else loadTokens();
+}
+adminTabUsers.addEventListener("click", () => setAdminTab("users"));
+adminTabTokens.addEventListener("click", () => setAdminTab("tokens"));
+
+async function loadTokens() {
+  adminTokens.innerHTML = "<p class='admin-loading'>Lädt…</p>";
+  try {
+    const res = await fetch("/api/admin/tokens");
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    renderTokens(await res.json());
+  } catch (err) {
+    adminTokens.innerHTML = "<p class='auth-msg err'>Konnte Tokens nicht laden.</p>";
+  }
+}
+
+function renderTokens(tokens) {
+  adminTokens.innerHTML = "";
+  if (!tokens.length) {
+    adminTokens.innerHTML = "<p class='admin-loading'>Noch keine Tokens.</p>";
+    return;
+  }
+  tokens.forEach((t) => {
+    const row = document.createElement("div");
+    row.className = "admin-row";
+    const info = document.createElement("div");
+    info.className = "admin-info";
+    const name = document.createElement("span");
+    name.className = "admin-name";
+    name.textContent = t.name;
+    const meta = document.createElement("span");
+    meta.className = "admin-meta";
+    const used = t.last_used_at
+      ? "zuletzt genutzt " + timeAgo(t.last_used_at)
+      : "noch nie genutzt";
+    meta.innerHTML = "<span class='token-prefix'></span> · " + used +
+      " · angelegt " + timeAgo(t.created_at);
+    meta.querySelector(".token-prefix").textContent = t.prefix + "…";
+    info.append(name, meta);
+
+    const acts = document.createElement("div");
+    acts.className = "admin-acts";
+    acts.appendChild(mkBtn("Widerrufen", "btn-ghost btn-danger", async () => {
+      if (!window.confirm("Token „" + t.name + "“ widerrufen? Skripte damit verlieren den Zugang.")) return;
+      try {
+        const res = await fetch("/api/admin/tokens/" + t.id, { method: "DELETE" });
+        if (!res.ok && res.status !== 204) throw new Error("HTTP " + res.status);
+        loadTokens();
+      } catch (err) { console.error(err); }
+    }));
+    row.append(info, acts);
+    adminTokens.appendChild(row);
+  });
+}
+
+tokenAdd.addEventListener("click", async () => {
+  tokenAdd.disabled = true;
+  try {
+    const res = await fetch("/api/admin/tokens", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: tokenName.value.trim() }),
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    tokenFresh.innerHTML = "";
+    const head = document.createElement("strong");
+    head.textContent = "Neues Token „" + data.name + "“";
+    const val = document.createElement("div");
+    val.className = "token-value";
+    val.textContent = data.token;
+    const note = document.createElement("p");
+    note.className = "token-note";
+    note.textContent = data.hint || "Wird nur einmal angezeigt.";
+    const copy = mkBtn("Kopieren", "btn-ghost", async () => {
+      try {
+        await navigator.clipboard.writeText(data.token);
+        copy.textContent = "Kopiert ✓";
+      } catch (_) { copy.textContent = "Bitte manuell markieren"; }
+    });
+    tokenFresh.append(head, val, note, copy);
+    tokenFresh.hidden = false;
+    tokenName.value = "";
+    loadTokens();
+  } catch (err) {
+    console.error(err);
+  } finally {
+    tokenAdd.disabled = false;
+  }
+});
+
 function openAdmin() {
   adminModal.hidden = false;
   document.body.style.overflow = "hidden";
-  loadAdminUsers();
+  tokenFresh.hidden = true;
+  setAdminTab("users");
 }
 function closeAdmin() {
   adminModal.hidden = true;

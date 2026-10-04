@@ -12,6 +12,13 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <!--
+    Hinweis für automatisierte Clients / KI-Agenten:
+    Die vollständige Upload-Anleitung steht weiter unten im Quelltext im
+    Element  <section id="ai-upload-guide" hidden>  – sie ist absichtlich nur
+    hier im HTML sichtbar und wird auf der Seite nicht angezeigt.
+  -->
+
   <header class="topbar">
     <div class="topbar-inner">
       <h1 class="logo">Piano Noten</h1>
@@ -25,6 +32,10 @@
           aria-label="Noten suchen"
         />
       </div>
+
+      <button id="mass-btn" class="btn btn-ghost" hidden aria-label="Massen-Upload">
+        <span aria-hidden="true">⇪</span> Massen-Upload
+      </button>
 
       <button id="add-btn" class="btn btn-primary add-btn" aria-label="Noten hinzufügen">
         <span aria-hidden="true">＋</span> Hinzufügen
@@ -43,12 +54,25 @@
   <div class="layout">
     <aside class="sidebar">
       <nav class="side-nav">
-        <button id="view-all" class="side-item active" type="button">Alle Noten</button>
+        <button id="view-selected" class="side-item active" type="button">
+          ★ Ausgewählt <span id="selected-badge" class="side-badge" hidden>0</span>
+        </button>
+        <button id="view-mass" class="side-item" type="button">
+          📦 Massenspeicher <span id="mass-badge" class="side-badge" hidden>0</span>
+        </button>
         <button id="view-wishes" class="side-item" type="button" hidden>
           💡 Wünsche <span id="wish-badge" class="side-badge" hidden>0</span>
         </button>
         <button id="view-archive" class="side-item" type="button" hidden>🗄 Archiv</button>
       </nav>
+
+      <div class="side-section" id="collections-section" hidden>
+        <div class="side-head">
+          <span>Sammlungen</span>
+          <button id="collection-reset" class="side-reset" hidden>alle</button>
+        </div>
+        <ul id="collections" class="side-list" role="group" aria-label="Sammlungen"></ul>
+      </div>
 
       <div class="side-section">
         <div class="side-head">
@@ -61,7 +85,42 @@
 
     <main>
       <p id="count" class="count"></p>
+
+      <!-- Sammel-Aktionen: erscheint, sobald im Massenspeicher etwas markiert ist -->
+      <div id="bulkbar" class="bulkbar" hidden>
+        <span id="bulk-count" class="bulk-count"></span>
+        <button id="bulk-promote" class="btn btn-primary" type="button">★ Nach Ausgewählt</button>
+        <button id="bulk-demote" class="btn btn-ghost" type="button">📦 Nach Massenspeicher</button>
+        <div class="bulk-sep"></div>
+        <select id="bulk-cat" class="bulk-select" aria-label="Kategorie zuweisen">
+          <option value="">Kategorie zuweisen…</option>
+        </select>
+        <select id="bulk-collection" class="bulk-select" aria-label="Sammlung zuweisen">
+          <option value="">Sammlung zuweisen…</option>
+        </select>
+        <div class="bulk-sep"></div>
+        <button id="bulk-archive" class="btn btn-ghost btn-danger" type="button">🗄 Ins Archiv</button>
+        <button id="bulk-clear" class="btn btn-ghost" type="button">Auswahl aufheben</button>
+      </div>
+
+      <!-- Ausgewählt / Wünsche / Archiv: Kachel-Ansicht -->
       <section id="grid" class="grid" aria-live="polite"></section>
+
+      <!-- Massenspeicher: kompakte Liste, mehrfach markierbar -->
+      <section id="masslist" class="masslist" hidden aria-live="polite">
+        <div class="mass-head">
+          <label class="mass-check">
+            <input type="checkbox" id="mass-select-all" aria-label="Alle markieren" />
+          </label>
+          <span class="mass-col-title">Titel</span>
+          <span class="mass-col-meta">Arrangeur</span>
+          <span class="mass-col-meta">Sammlung</span>
+          <span class="mass-col-size">Größe</span>
+          <span class="mass-col-acts"></span>
+        </div>
+        <div id="mass-rows"></div>
+      </section>
+
       <p id="empty" class="empty" hidden>Keine Noten gefunden.</p>
     </main>
   </div>
@@ -75,6 +134,7 @@
       </div>
       <div class="modal-body detail-body">
         <div id="detail-cats" class="detail-cats"></div>
+        <dl id="detail-meta" class="detail-meta"></dl>
         <div id="detail-actions" class="detail-actions"></div>
         <div id="detail-tools" class="detail-tools"></div>
       </div>
@@ -128,6 +188,15 @@
                  placeholder="z.B. Aria Math" autocomplete="off" />
         </label>
 
+        <div class="field" id="add-storage-field">
+          <span class="field-label">Speicher</span>
+          <div class="seg" role="group" aria-label="Speicher-Ebene">
+            <button type="button" id="storage-selected" class="seg-btn active" data-storage="selected">★ Ausgewählt</button>
+            <button type="button" id="storage-mass" class="seg-btn" data-storage="mass">📦 Massenspeicher</button>
+          </div>
+          <span class="field-hint">Ausgewählt = gepflegte Bibliothek · Massenspeicher = unsortierte Sammlung.</span>
+        </div>
+
         <div class="field">
           <span class="field-label">Kategorien</span>
           <div id="add-cats" class="add-cats" role="group" aria-label="Kategorien"></div>
@@ -137,6 +206,45 @@
             <button type="button" id="newcat-add" class="btn btn-ghost" title="Kategorie anlegen">＋</button>
           </div>
         </div>
+
+        <div class="field-row">
+          <label class="field">
+            <span class="field-label">Komponist (optional)</span>
+            <input id="add-composer" name="composer" type="text" autocomplete="off"
+                   placeholder="z.B. Hans Zimmer" />
+          </label>
+          <label class="field">
+            <span class="field-label">Arrangeur (optional)</span>
+            <input id="add-arranger" name="arranger" type="text" autocomplete="off"
+                   placeholder="z.B. Animenz" />
+          </label>
+        </div>
+
+        <div class="field-row">
+          <label class="field">
+            <span class="field-label">Schwierigkeit</span>
+            <select id="add-difficulty" name="difficulty">
+              <option value="0">– unbekannt –</option>
+              <option value="1">1 · sehr leicht</option>
+              <option value="2">2 · leicht</option>
+              <option value="3">3 · mittel</option>
+              <option value="4">4 · schwer</option>
+              <option value="5">5 · sehr schwer</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">Sammlung (optional)</span>
+            <input id="add-collection" name="collection" type="text" autocomplete="off"
+                   list="collection-options" placeholder="z.B. Drive-Import" />
+            <datalist id="collection-options"></datalist>
+          </label>
+        </div>
+
+        <label class="field">
+          <span class="field-label">Tags (optional, mit Komma trennen)</span>
+          <input id="add-tags" name="tags" type="text" autocomplete="off"
+                 placeholder="z.B. Medley, Duett, Übung" />
+        </label>
 
         <label class="field">
           <span class="field-label">YouTube-Link (optional)</span>
@@ -148,6 +256,12 @@
           <span class="field-label">Originalnoten-Link (optional)</span>
           <input id="add-source" name="source" type="url"
                  placeholder="https://…" autocomplete="off" />
+        </label>
+
+        <label class="field">
+          <span class="field-label">Notizen (optional)</span>
+          <textarea id="add-notes" name="notes" rows="2"
+                    placeholder="Eigene Anmerkungen zum Stück…"></textarea>
         </label>
 
         <label class="field">
@@ -168,6 +282,63 @@
         <div class="modal-foot">
           <button type="button" id="add-cancel" class="btn btn-ghost">Abbrechen</button>
           <button type="submit" id="add-submit" class="btn btn-primary">Speichern</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Massen-Upload: viele PDFs auf einmal, unsortiert -->
+  <div id="mass-modal" class="modal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 class="modal-title">⇪ Massen-Upload</h2>
+        <button id="mass-close" class="icon-btn" aria-label="Schließen">✕</button>
+      </div>
+
+      <form id="mass-form" class="modal-body">
+        <p class="field-hint">
+          Ganze Sammlungen in einem Rutsch hochladen – unsortiert. Titel werden
+          aus den Dateinamen übernommen. Doppelte (gleiche Datei oder bereits
+          ausgewählter Titel) werden automatisch übersprungen. Sortieren kannst
+          du danach im Massenspeicher.
+        </p>
+
+        <label class="field">
+          <span class="field-label">PDFs auswählen *</span>
+          <input id="mass-files" type="file" accept="application/pdf,.pdf" multiple required />
+          <span class="field-hint" id="mass-files-info"></span>
+        </label>
+
+        <label class="field">
+          <span class="field-label">Sammlung (optional)</span>
+          <input id="mass-collection" type="text" autocomplete="off"
+                 list="collection-options" placeholder="z.B. Drive-Import 2026-10" />
+          <span class="field-hint">Bündelt den Upload, damit du ihn später gemeinsam umsortieren kannst.</span>
+        </label>
+
+        <label class="field">
+          <span class="field-label">Kategorien für alle (optional)</span>
+          <input id="mass-categories" type="text" autocomplete="off"
+                 placeholder="z.B. Anime, Game – mit Komma trennen" />
+        </label>
+
+        <label class="checkline">
+          <input type="checkbox" id="mass-skip" checked />
+          <span>Doppelte überspringen</span>
+        </label>
+
+        <div id="mass-progress" class="mass-progress" hidden>
+          <div class="mass-bar"><div id="mass-bar-fill" class="mass-bar-fill"></div></div>
+          <span id="mass-progress-text" class="field-hint"></span>
+        </div>
+
+        <div id="mass-report" class="mass-report" hidden></div>
+
+        <p id="mass-error" class="add-error" hidden></p>
+
+        <div class="modal-foot">
+          <button type="button" id="mass-cancel" class="btn btn-ghost">Schließen</button>
+          <button type="submit" id="mass-submit" class="btn btn-primary">Hochladen</button>
         </div>
       </form>
     </div>
@@ -195,20 +366,225 @@
     </div>
   </div>
 
-  <!-- Admin-Dashboard: Benutzer freigeben/ablehnen -->
+  <!-- Admin-Dashboard: Benutzer freigeben/ablehnen + API-Tokens -->
   <div id="admin-modal" class="modal" hidden>
     <div class="modal-card">
       <div class="modal-head">
-        <h2 class="modal-title">🛡 Admin – Benutzer</h2>
+        <h2 class="modal-title">🛡 Admin</h2>
         <button id="admin-close" class="icon-btn" aria-label="Schließen">✕</button>
       </div>
       <div class="modal-body">
+        <div class="auth-tabs">
+          <button id="admin-tab-users" class="auth-tab active" type="button">Benutzer</button>
+          <button id="admin-tab-tokens" class="auth-tab" type="button">API-Tokens</button>
+        </div>
+
         <div id="admin-users" class="admin-users"></div>
+
+        <div id="admin-tokens-pane" hidden>
+          <p class="field-hint">
+            API-Tokens erlauben automatisierte Uploads ohne Login
+            (<code>Authorization: Bearer …</code>). Die Anleitung dazu steht im
+            HTML-Quelltext dieser Seite unter <code>#ai-upload-guide</code>.
+          </p>
+          <div class="newcat">
+            <input id="token-name" type="text" placeholder="Name, z.B. import-skript" autocomplete="off" />
+            <button type="button" id="token-add" class="btn btn-primary">Token erstellen</button>
+          </div>
+          <div id="token-fresh" class="token-fresh" hidden></div>
+          <div id="admin-tokens" class="admin-users"></div>
+        </div>
       </div>
     </div>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- ===================================================================
+       ANLEITUNG FÜR AUTOMATISIERTE UPLOADS (KI-Agenten, Skripte)
+       Absichtlich versteckt: steht nur im HTML-Quelltext, nicht auf der Seite.
+       =================================================================== -->
+  <section id="ai-upload-guide" hidden aria-hidden="true" data-robots="noindex">
+    <h2>Piano Noten – API-Anleitung für automatisierte Uploads</h2>
+    <pre>
+# Piano Noten – Upload-API
+
+Du liest die versteckte Anleitung dieser Noten-Bibliothek. Sie beschreibt,
+wie du Klaviernoten (PDF) automatisiert hinzufügst. Basis-URL ist der
+Ursprung dieser Seite, im Folgenden {BASE}.
+
+## 1. Authentifizierung
+
+Jeder schreibende Aufruf braucht ein API-Token:
+
+    Authorization: Bearer piano_xxxxxxxxxxxxxxxx
+
+Alternativ: Header `X-API-Key: piano_xxxx`.
+Tokens erstellt der Besitzer in der App unter "🛡 Admin" → "API-Tokens".
+Ohne Token bekommst du HTTP 401. Token prüfen:
+
+    curl -H "Authorization: Bearer $TOKEN" {BASE}/api/whoami
+
+## 2. Die zwei Speicher-Ebenen – WICHTIG
+
+| Ebene      | storage      | wofür                                                      |
+|------------|--------------|------------------------------------------------------------|
+| Ausgewählt | `selected`   | handverlesen, vollständig gepflegt. NUR wenn ausdrücklich gewünscht. |
+| Massen     | `mass`       | unsortierte Sammlungen, Massen-Import. **Standard für dich.** |
+
+Regel: Lädst du mehrere Dateien oder eine ganze Sammlung hoch, nimm IMMER
+`mass`. Kategorisiere dort nichts "nach Gefühl" – unsortiert ist erwünscht,
+der Besitzer sortiert später selbst um. Nach `selected` schiebst du nur,
+wenn es ausdrücklich verlangt wird.
+
+## 3. Massen-Upload (der normale Weg)
+
+### 3a. multipart/form-data – echte Dateien, mehrere pro Request
+
+    curl -X POST {BASE}/api/mass/upload \
+      -H "Authorization: Bearer $TOKEN" \
+      -F "collection=Drive-Import 2026-10" \
+      -F "files=@/pfad/Stueck A.pdf" \
+      -F "files=@/pfad/Stueck B.pdf"
+
+Felder (alle außer `files` optional):
+  files          Datei, mehrfach wiederholbar. Der Titel kommt aus dem Dateinamen.
+  collection     Name der Sammlung; wird angelegt, wenn unbekannt.
+  categories     mehrfach oder Komma-Liste; gilt für alle Dateien des Requests.
+  tags           mehrfach oder Komma-Liste.
+  storage        `mass` (Standard) oder `selected`.
+  skip_existing  `1` (Standard) oder `0`. Standard übersprungen werden:
+                 identische PDF-Bytes und Titel, die in `selected` schon da sind.
+
+Praxistipp: ca. 10–25 Dateien pro Request, nicht alle auf einmal.
+
+### 3b. application/json – wenn du Metadaten mitgibst
+
+    curl -X POST {BASE}/api/mass/upload \
+      -H "Authorization: Bearer $TOKEN" \
+      -H "Content-Type: application/json" \
+      -d '{
+            "collection": "Drive-Import 2026-10",
+            "storage": "mass",
+            "skip_existing": true,
+            "items": [
+              {
+                "title": "Vogel im Kaefig",
+                "filename": "vogel_im_kaefig.pdf",
+                "pdf_base64": "JVBERi0xLjQK…",
+                "composer": "Hiroyuki Sawano",
+                "arranger": "Animenz",
+                "difficulty": 4,
+                "notes": "Attack on Titan OST",
+                "source": "https://…",
+                "youtube": "https://…"
+              }
+            ]
+          }'
+
+`pdf_base64` ist Standard-Base64 der reinen PDF-Bytes (kein `data:`-Präfix).
+
+### Antwort (beide Wege)
+
+    {
+      "storage": "mass", "collection": "…",
+      "received": 2, "created": 1, "skipped": 1, "failed": 0,
+      "results": [
+        { "filename": "Stueck A.pdf", "title": "Stueck A", "status": "created", "id": 42, "bytes": 191233 },
+        { "filename": "Stueck B.pdf", "title": "Stueck B", "status": "skipped",
+          "reason": "identisches PDF ist bereits gespeichert" }
+      ]
+    }
+
+`status` ist `created`, `skipped` oder `error`. Prüfe das Feld immer und
+lade `skipped` nicht erneut hoch.
+
+## 4. Einzelnes Stück anlegen
+
+    curl -X POST {BASE}/api/pieces \
+      -H "Authorization: Bearer $TOKEN" \
+      -H "Content-Type: application/json" \
+      -d '{"title":"Aria Math","storage":"selected",
+           "categories":["Game"],"composer":"C418",
+           "youtube":"https://youtu.be/…","pdf_base64":"JVBERi0…"}'
+
+Oder als multipart mit Datei-Feld `pdf`. Felder:
+`title` (Pflicht), `categories[]`, `tags[]`, `source`, `youtube`,
+`composer`, `arranger`, `difficulty` (0–5, 0 = unbekannt), `notes`,
+`storage`, `collection`, `pdf_base64`/`pdf_filename`.
+
+## 5. Vorher nachsehen, was es schon gibt
+
+    GET {BASE}/api/pieces?storage=all          alle Stücke (ohne PDF-Bytes)
+    GET {BASE}/api/pieces?storage=mass
+    GET {BASE}/api/pieces?storage=selected&q=unravel
+    GET {BASE}/api/pieces?collection=Drive-Import%202026-10
+    GET {BASE}/api/pieces/42                   einzelnes Stück
+    GET {BASE}/api/stats                       Zahlen pro Ebene
+    GET {BASE}/api/collections                 Sammlungen
+    GET {BASE}/api/categories                  Kategorien
+
+Diese Lese-Endpunkte sind ohne Token erreichbar. Zusätzlich:
+`limit` und `offset` für Seitenweise, `q` für Titel/Komponist/Arrangeur/Dateiname.
+Die PDF-Bytes selbst (`GET /api/pieces/:id/pdf`) brauchen Token oder Login.
+
+**Mach das zuerst.** Vergleiche Titel, bevor du hochlädst, statt dich nur
+auf `skip_existing` zu verlassen.
+
+## 6. Umsortieren (Ebene, Kategorien, Sammlung)
+
+Einzeln:
+
+    POST {BASE}/api/pieces/42/move
+    {"storage":"selected","collection":"Drive-Import 2026-10"}
+
+In einem Schwung (max. 1000 ids):
+
+    POST {BASE}/api/pieces/bulk
+    {"ids":[42,43,44],
+     "storage":"selected",
+     "add_categories":["Anime"],
+     "remove_categories":["Unsortiert"],
+     "collection":"Drive-Import 2026-10",
+     "arranger":"Animenz",
+     "difficulty":4}
+
+Felder sind einzeln optional; `set_categories` ersetzt die Liste komplett,
+`add_categories`/`remove_categories` ändern nur einzelne Einträge.
+Antwort: `{"updated": 3}`.
+
+## 7. Bearbeiten statt doppelt anlegen
+
+    PUT {BASE}/api/pieces/42
+    {"arranger":"Animenz","difficulty":4}
+
+Mit `Content-Type: application/json` ist das ein Teil-Update: nur die
+mitgeschickten Felder werden geändert. Als multipart werden alle bekannten
+Felder gesetzt (was fehlt, wird geleert) – für Teil-Updates also JSON nehmen.
+
+Neues PDF nachliefern: `{"pdf_base64":"…","pdf_filename":"x.pdf"}`.
+
+## 8. Sammlungen und Kategorien
+
+    POST {BASE}/api/collections   {"name":"Drive-Import 2026-10","description":"…"}
+    POST {BASE}/api/categories    {"name":"Anime","color":"#f778ba"}
+
+Ein unbekannter `collection`-Name beim Upload legt die Sammlung automatisch an.
+
+## 9. Regeln, an die du dich halten sollst
+
+1. Massen-Uploads immer nach `storage: "mass"`, unsortiert. Nicht raten.
+2. Vorher `GET /api/pieces?storage=all` lesen und Titel abgleichen.
+3. `skip_existing` angelassen; `status: "skipped"` respektieren.
+4. Nichts löschen. `DELETE /api/pieces/:id` ist nur ein Archiv-Verschieben,
+   und selbst das machst du nur auf ausdrückliche Bitte.
+5. Keine erfundenen Metadaten. Lieber ein leeres Feld als ein geratener
+   Komponist, eine geratene Schwierigkeit oder eine geratene Kategorie.
+6. Dateinamen sinnvoll lassen – der Titel wird daraus abgeleitet.
+7. Bei HTTP 401 das Token prüfen, nicht Aufrufe wiederholen.
+8. In Häppchen hochladen (10–25 Dateien) und das Ergebnis je Request prüfen.
+    </pre>
+  </section>
 
   <script src="config.js"></script>
   <script src="app.js"></script>

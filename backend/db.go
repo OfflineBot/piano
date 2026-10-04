@@ -157,7 +157,13 @@ func migrate(ctx context.Context) error {
 			return fmt.Errorf("migration %q: %w", firstLine(s), err)
 		}
 	}
-	return backfillPdfMeta(ctx)
+	// Nachtragen von Hash/Größe ist reine Kosmetik an bestehenden Zeilen.
+	// Scheitert das, soll die App trotzdem starten – die Noten sind davon
+	// nicht betroffen.
+	if err := backfillPdfMeta(ctx); err != nil {
+		log.Println("Warnung: PDF-Metadaten konnten nicht nachgetragen werden:", err)
+	}
+	return nil
 }
 
 func firstLine(s string) string {

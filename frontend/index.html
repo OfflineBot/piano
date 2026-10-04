@@ -1,52 +1,47 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <title>Piano Noten</title>
+  <title>Piano Sheets</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="apple-touch-icon" href="favicon.svg" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <!--
-    Hinweis für automatisierte Clients / KI-Agenten:
-    Die vollständige Upload-Anleitung steht weiter unten im Quelltext im
-    Element  <section id="ai-upload-guide" hidden>  – sie ist absichtlich nur
-    hier im HTML sichtbar und wird auf der Seite nicht angezeigt.
+    Note for automated clients / AI agents:
+    The full upload guide is further down in this source, inside
+      <section id="ai-upload-guide" hidden>
+    It is deliberately only visible here in the HTML and is never rendered
+    on the page.
   -->
 
   <header class="topbar">
     <div class="topbar-inner">
-      <h1 class="logo">Piano Noten</h1>
+      <h1 class="logo">Piano Sheets</h1>
 
       <div class="search-wrap">
         <input
           id="search"
           type="search"
-          placeholder="Noten suchen…"
+          placeholder="Search sheets…"
           autocomplete="off"
-          aria-label="Noten suchen"
+          aria-label="Search sheets"
         />
       </div>
 
-      <button id="mass-btn" class="btn btn-ghost" hidden aria-label="Massen-Upload">
-        <span aria-hidden="true">⇪</span> Massen-Upload
-      </button>
-
-      <button id="add-btn" class="btn btn-primary add-btn" aria-label="Noten hinzufügen">
-        <span aria-hidden="true">＋</span> Hinzufügen
-      </button>
-
-      <button id="login-btn" class="btn btn-primary" hidden>Anmelden</button>
+      <button id="mass-btn" class="btn btn-ghost" hidden>Bulk upload</button>
+      <button id="add-btn" class="btn btn-primary">Add sheet</button>
+      <button id="login-btn" class="btn btn-primary" hidden>Sign in</button>
 
       <div class="user-area" id="user-area" hidden>
-        <button id="admin-btn" class="btn btn-ghost" hidden>🛡 Admin</button>
+        <button id="admin-btn" class="btn btn-ghost" hidden>Admin</button>
         <span id="user-name" class="user-name"></span>
-        <button id="logout-btn" class="btn btn-ghost">Logout</button>
+        <button id="logout-btn" class="btn btn-ghost">Sign out</button>
       </div>
     </div>
   </header>
@@ -54,83 +49,72 @@
   <div class="layout">
     <aside class="sidebar">
       <nav class="side-nav">
+        <button id="view-all" class="side-item" type="button">
+          <span class="side-label">All sheets</span>
+          <span id="all-badge" class="side-badge" hidden>0</span>
+        </button>
         <button id="view-selected" class="side-item active" type="button">
-          ★ Ausgewählt <span id="selected-badge" class="side-badge" hidden>0</span>
+          <span class="side-label">Selected</span>
+          <span id="selected-badge" class="side-badge" hidden>0</span>
         </button>
         <button id="view-mass" class="side-item" type="button">
-          📦 Massenspeicher <span id="mass-badge" class="side-badge" hidden>0</span>
+          <span class="side-label">Bulk storage</span>
+          <span id="mass-badge" class="side-badge" hidden>0</span>
         </button>
-        <button id="view-wishes" class="side-item" type="button" hidden>
-          💡 Wünsche <span id="wish-badge" class="side-badge" hidden>0</span>
+        <button id="view-archive" class="side-item" type="button" hidden>
+          <span class="side-label">Archive</span>
+          <span id="archive-badge" class="side-badge" hidden>0</span>
         </button>
-        <button id="view-archive" class="side-item" type="button" hidden>🗄 Archiv</button>
       </nav>
-
-      <div class="side-section" id="collections-section" hidden>
-        <div class="side-head">
-          <span>Sammlungen</span>
-          <button id="collection-reset" class="side-reset" hidden>alle</button>
-        </div>
-        <ul id="collections" class="side-list" role="group" aria-label="Sammlungen"></ul>
-      </div>
 
       <div class="side-section">
         <div class="side-head">
-          <span>Kategorien</span>
-          <button id="filter-reset" class="side-reset" hidden>zurücksetzen</button>
+          <span>Categories</span>
+          <button id="filter-reset" class="side-reset" hidden>reset</button>
         </div>
-        <ul id="filters" class="side-list" role="group" aria-label="Kategorie-Filter"></ul>
+        <ul id="filters" class="side-list" role="group" aria-label="Filter by category"></ul>
       </div>
     </aside>
 
     <main>
-      <p id="count" class="count"></p>
-
-      <!-- Sammel-Aktionen: erscheint, sobald im Massenspeicher etwas markiert ist -->
-      <div id="bulkbar" class="bulkbar" hidden>
-        <span id="bulk-count" class="bulk-count"></span>
-        <button id="bulk-promote" class="btn btn-primary" type="button">★ Nach Ausgewählt</button>
-        <button id="bulk-demote" class="btn btn-ghost" type="button">📦 Nach Massenspeicher</button>
-        <div class="bulk-sep"></div>
-        <select id="bulk-cat" class="bulk-select" aria-label="Kategorie zuweisen">
-          <option value="">Kategorie zuweisen…</option>
-        </select>
-        <select id="bulk-collection" class="bulk-select" aria-label="Sammlung zuweisen">
-          <option value="">Sammlung zuweisen…</option>
-        </select>
-        <div class="bulk-sep"></div>
-        <button id="bulk-archive" class="btn btn-ghost btn-danger" type="button">🗄 Ins Archiv</button>
-        <button id="bulk-clear" class="btn btn-ghost" type="button">Auswahl aufheben</button>
+      <div class="main-head">
+        <p id="count" class="count"></p>
+        <label id="select-all-wrap" class="select-all" hidden>
+          <input type="checkbox" id="select-all" />
+          <span>Select all</span>
+        </label>
       </div>
 
-      <!-- Ausgewählt / Wünsche / Archiv: Kachel-Ansicht -->
+      <!-- Bulk actions: appears as soon as something is selected.
+           Both tiers are always offered, so sheets move either way. -->
+      <div id="bulkbar" class="bulkbar" hidden>
+        <span id="bulk-count" class="bulk-count"></span>
+        <button id="bulk-to-selected" class="btn btn-primary" type="button">Move to Selected</button>
+        <button id="bulk-to-mass" class="btn btn-ghost" type="button">Move to Bulk storage</button>
+        <div class="bulk-sep"></div>
+        <select id="bulk-cat" class="bulk-select" aria-label="Add category">
+          <option value="">Add category…</option>
+        </select>
+        <select id="bulk-cat-remove" class="bulk-select" aria-label="Remove category">
+          <option value="">Remove category…</option>
+        </select>
+        <div class="bulk-sep"></div>
+        <button id="bulk-restore" class="btn btn-ghost" type="button" hidden>Restore</button>
+        <button id="bulk-archive" class="btn btn-ghost btn-danger" type="button">Archive</button>
+        <button id="bulk-clear" class="btn btn-ghost" type="button">Clear selection</button>
+      </div>
+
       <section id="grid" class="grid" aria-live="polite"></section>
-
-      <!-- Massenspeicher: kompakte Liste, mehrfach markierbar -->
-      <section id="masslist" class="masslist" hidden aria-live="polite">
-        <div class="mass-head">
-          <label class="mass-check">
-            <input type="checkbox" id="mass-select-all" aria-label="Alle markieren" />
-          </label>
-          <span class="mass-col-title">Titel</span>
-          <span class="mass-col-meta">Arrangeur</span>
-          <span class="mass-col-meta">Sammlung</span>
-          <span class="mass-col-size">Größe</span>
-          <span class="mass-col-acts"></span>
-        </div>
-        <div id="mass-rows"></div>
-      </section>
-
-      <p id="empty" class="empty" hidden>Keine Noten gefunden.</p>
+      <p id="empty" class="empty" hidden>No sheets found.</p>
     </main>
   </div>
 
-  <!-- Detail-Ansicht (vergrößerte Karte mit allen Aktionen) -->
+  <!-- Detail view (enlarged card with every action) -->
   <div id="detail-modal" class="modal" hidden>
     <div class="modal-card detail-card">
       <div class="modal-head">
         <h2 id="detail-title" class="modal-title"></h2>
-        <button id="detail-close" class="icon-btn" aria-label="Schließen">✕</button>
+        <button id="detail-close" class="icon-btn" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body detail-body">
         <div id="detail-cats" class="detail-cats"></div>
@@ -141,190 +125,187 @@
     </div>
   </div>
 
-  <!-- Vorschau-Overlay -->
+  <!-- Preview overlay -->
   <div id="viewer" class="viewer" hidden>
     <div class="viewer-bar">
       <span id="viewer-title" class="viewer-title"></span>
       <div class="viewer-actions">
-        <button id="viewer-piano" class="btn btn-primary play-pill" aria-label="Piano Mode">▶ Piano Mode</button>
-        <a id="viewer-source" class="btn btn-ghost" hidden>Originalnoten</a>
+        <button id="viewer-piano" class="btn btn-primary">Piano mode</button>
+        <a id="viewer-source" class="btn btn-ghost" hidden>Original sheet</a>
         <a id="viewer-download" class="btn btn-ghost" download>Download</a>
-        <button id="viewer-close" class="btn btn-ghost" aria-label="Schließen">✕</button>
+        <button id="viewer-close" class="btn btn-ghost" aria-label="Close">&times;</button>
       </div>
     </div>
     <div class="viewer-body">
-      <iframe id="viewer-frame" title="PDF Vorschau"></iframe>
+      <iframe id="viewer-frame" title="PDF preview"></iframe>
     </div>
   </div>
 
-  <!-- Piano Mode: Vollbild-Noten, Tippen rechts/links = Seite vor/zurück -->
+  <!-- Piano mode: full-screen sheets, tap right/left = next/previous page -->
   <div id="piano" class="piano" hidden>
     <canvas id="piano-canvas" class="piano-canvas"></canvas>
 
-    <button class="piano-zone piano-prev" id="piano-prev" aria-label="Vorherige Seite"></button>
-    <button class="piano-zone piano-next" id="piano-next" aria-label="Nächste Seite"></button>
+    <button class="piano-zone piano-prev" id="piano-prev" aria-label="Previous page"></button>
+    <button class="piano-zone piano-next" id="piano-next" aria-label="Next page"></button>
 
     <div id="piano-hud" class="piano-hud">
       <span id="piano-title" class="piano-title"></span>
       <span id="piano-page" class="piano-page"></span>
-      <button id="piano-close" class="piano-close" aria-label="Schließen">✕</button>
+      <button id="piano-close" class="piano-close" aria-label="Close">&times;</button>
     </div>
 
-    <div id="piano-loading" class="piano-loading" hidden>Lädt…</div>
+    <div id="piano-loading" class="piano-loading" hidden>Loading…</div>
   </div>
 
-  <!-- Hinzufügen / Bearbeiten -->
+  <!-- Add / edit -->
   <div id="add-modal" class="modal" hidden>
     <div class="modal-card">
       <div class="modal-head">
-        <h2 id="add-modal-title" class="modal-title">Noten hinzufügen</h2>
-        <button id="add-close" class="icon-btn" aria-label="Schließen">✕</button>
+        <h2 id="add-modal-title" class="modal-title">Add sheet</h2>
+        <button id="add-close" class="icon-btn" aria-label="Close">&times;</button>
       </div>
 
       <form id="add-form" class="modal-body">
         <label class="field">
-          <span class="field-label">Titel *</span>
+          <span class="field-label">Title *</span>
           <input id="add-title" name="title" type="text" required
-                 placeholder="z.B. Aria Math" autocomplete="off" />
+                 placeholder="e.g. Aria Math" autocomplete="off" />
         </label>
 
-        <div class="field" id="add-storage-field">
-          <span class="field-label">Speicher</span>
-          <div class="seg" role="group" aria-label="Speicher-Ebene">
-            <button type="button" id="storage-selected" class="seg-btn active" data-storage="selected">★ Ausgewählt</button>
-            <button type="button" id="storage-mass" class="seg-btn" data-storage="mass">📦 Massenspeicher</button>
+        <div class="field">
+          <span class="field-label">Storage</span>
+          <div class="seg" role="group" aria-label="Storage tier">
+            <button type="button" class="seg-btn active" data-storage="selected">Selected</button>
+            <button type="button" class="seg-btn" data-storage="mass">Bulk storage</button>
           </div>
-          <span class="field-hint">Ausgewählt = gepflegte Bibliothek · Massenspeicher = unsortierte Sammlung.</span>
+          <span class="field-hint">
+            Selected is the curated library, bulk storage holds unsorted
+            collections. You can move a sheet either way at any time.
+          </span>
         </div>
 
         <div class="field">
-          <span class="field-label">Kategorien</span>
-          <div id="add-cats" class="add-cats" role="group" aria-label="Kategorien"></div>
+          <span class="field-label">Categories</span>
+          <div id="add-cats" class="add-cats" role="group" aria-label="Categories"></div>
           <div class="newcat">
-            <input id="newcat-name" type="text" placeholder="Neue Kategorie…" autocomplete="off" />
-            <input id="newcat-color" type="color" value="#6ea8fe" aria-label="Farbe der Kategorie" />
-            <button type="button" id="newcat-add" class="btn btn-ghost" title="Kategorie anlegen">＋</button>
+            <input id="newcat-name" type="text" placeholder="New category…" autocomplete="off" />
+            <input id="newcat-color" type="color" value="#6ea8fe" aria-label="Category colour" />
+            <button type="button" id="newcat-add" class="btn btn-ghost">Add</button>
           </div>
         </div>
 
         <div class="field-row">
           <label class="field">
-            <span class="field-label">Komponist (optional)</span>
+            <span class="field-label">Composer</span>
             <input id="add-composer" name="composer" type="text" autocomplete="off"
-                   placeholder="z.B. Hans Zimmer" />
+                   placeholder="e.g. Hans Zimmer" />
           </label>
           <label class="field">
-            <span class="field-label">Arrangeur (optional)</span>
+            <span class="field-label">Arranger</span>
             <input id="add-arranger" name="arranger" type="text" autocomplete="off"
-                   placeholder="z.B. Animenz" />
+                   placeholder="e.g. Animenz" />
           </label>
         </div>
 
         <div class="field-row">
           <label class="field">
-            <span class="field-label">Schwierigkeit</span>
+            <span class="field-label">Difficulty</span>
             <select id="add-difficulty" name="difficulty">
-              <option value="0">– unbekannt –</option>
-              <option value="1">1 · sehr leicht</option>
-              <option value="2">2 · leicht</option>
-              <option value="3">3 · mittel</option>
-              <option value="4">4 · schwer</option>
-              <option value="5">5 · sehr schwer</option>
+              <option value="0">unknown</option>
+              <option value="1">1 - very easy</option>
+              <option value="2">2 - easy</option>
+              <option value="3">3 - medium</option>
+              <option value="4">4 - hard</option>
+              <option value="5">5 - very hard</option>
             </select>
           </label>
           <label class="field">
-            <span class="field-label">Sammlung (optional)</span>
-            <input id="add-collection" name="collection" type="text" autocomplete="off"
-                   list="collection-options" placeholder="z.B. Drive-Import" />
-            <datalist id="collection-options"></datalist>
+            <span class="field-label">Tags (comma separated)</span>
+            <input id="add-tags" name="tags" type="text" autocomplete="off"
+                   placeholder="e.g. medley, duet, etude" />
           </label>
         </div>
 
         <label class="field">
-          <span class="field-label">Tags (optional, mit Komma trennen)</span>
-          <input id="add-tags" name="tags" type="text" autocomplete="off"
-                 placeholder="z.B. Medley, Duett, Übung" />
-        </label>
-
-        <label class="field">
-          <span class="field-label">YouTube-Link (optional)</span>
+          <span class="field-label">YouTube link</span>
           <input id="add-youtube" name="youtube" type="url"
                  placeholder="https://www.youtube.com/…" autocomplete="off" />
         </label>
 
         <label class="field">
-          <span class="field-label">Originalnoten-Link (optional)</span>
+          <span class="field-label">Original sheet link</span>
           <input id="add-source" name="source" type="url"
                  placeholder="https://…" autocomplete="off" />
         </label>
 
         <label class="field">
-          <span class="field-label">Notizen (optional)</span>
+          <span class="field-label">Notes</span>
           <textarea id="add-notes" name="notes" rows="2"
-                    placeholder="Eigene Anmerkungen zum Stück…"></textarea>
+                    placeholder="Your own remarks about this piece…"></textarea>
         </label>
 
         <label class="field">
-          <span class="field-label">PDF hochladen (optional)</span>
+          <span class="field-label">Upload PDF</span>
           <input id="add-file" name="pdf" type="file" accept="application/pdf,.pdf" />
-          <span class="field-hint">Mit PDF sind die Noten direkt in der App les- und spielbar.</span>
+          <span class="field-hint">With a PDF the sheet is readable and playable right in the app.</span>
         </label>
 
-        <div id="add-pdf-current" class="field pdf-current" hidden>
+        <div id="add-pdf-current" class="field" hidden>
           <label class="checkline">
             <input type="checkbox" id="add-remove-pdf" />
-            <span>Vorhandenes PDF entfernen</span>
+            <span>Remove the existing PDF</span>
           </label>
         </div>
 
         <p id="add-error" class="add-error" hidden></p>
 
         <div class="modal-foot">
-          <button type="button" id="add-cancel" class="btn btn-ghost">Abbrechen</button>
-          <button type="submit" id="add-submit" class="btn btn-primary">Speichern</button>
+          <button type="button" id="add-cancel" class="btn btn-ghost">Cancel</button>
+          <button type="submit" id="add-submit" class="btn btn-primary">Save</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- Massen-Upload: viele PDFs auf einmal, unsortiert -->
+  <!-- Bulk upload: many PDFs at once, unsorted -->
   <div id="mass-modal" class="modal" hidden>
     <div class="modal-card">
       <div class="modal-head">
-        <h2 class="modal-title">⇪ Massen-Upload</h2>
-        <button id="mass-close" class="icon-btn" aria-label="Schließen">✕</button>
+        <h2 class="modal-title">Bulk upload</h2>
+        <button id="mass-close" class="icon-btn" aria-label="Close">&times;</button>
       </div>
 
       <form id="mass-form" class="modal-body">
         <p class="field-hint">
-          Ganze Sammlungen in einem Rutsch hochladen – unsortiert. Titel werden
-          aus den Dateinamen übernommen. Doppelte (gleiche Datei oder bereits
-          ausgewählter Titel) werden automatisch übersprungen. Sortieren kannst
-          du danach im Massenspeicher.
+          Upload whole collections in one go, unsorted. Titles are taken from
+          the filenames. Duplicates (same file, or a title that already exists
+          in Selected) are skipped automatically. You can sort everything
+          afterwards and move it to Selected whenever you like.
         </p>
 
         <label class="field">
-          <span class="field-label">PDFs auswählen *</span>
+          <span class="field-label">Choose PDFs *</span>
           <input id="mass-files" type="file" accept="application/pdf,.pdf" multiple required />
           <span class="field-hint" id="mass-files-info"></span>
         </label>
 
-        <label class="field">
-          <span class="field-label">Sammlung (optional)</span>
-          <input id="mass-collection" type="text" autocomplete="off"
-                 list="collection-options" placeholder="z.B. Drive-Import 2026-10" />
-          <span class="field-hint">Bündelt den Upload, damit du ihn später gemeinsam umsortieren kannst.</span>
-        </label>
+        <div class="field">
+          <span class="field-label">Upload into</span>
+          <div class="seg" role="group" aria-label="Target tier">
+            <button type="button" class="mass-seg-btn seg-btn" data-storage="mass">Bulk storage</button>
+            <button type="button" class="mass-seg-btn seg-btn" data-storage="selected">Selected</button>
+          </div>
+        </div>
 
         <label class="field">
-          <span class="field-label">Kategorien für alle (optional)</span>
+          <span class="field-label">Categories for all of them</span>
           <input id="mass-categories" type="text" autocomplete="off"
-                 placeholder="z.B. Anime, Game – mit Komma trennen" />
+                 placeholder="e.g. Anime, Game - comma separated" />
         </label>
 
         <label class="checkline">
           <input type="checkbox" id="mass-skip" checked />
-          <span>Doppelte überspringen</span>
+          <span>Skip duplicates</span>
         </label>
 
         <div id="mass-progress" class="mass-progress" hidden>
@@ -337,59 +318,59 @@
         <p id="mass-error" class="add-error" hidden></p>
 
         <div class="modal-foot">
-          <button type="button" id="mass-cancel" class="btn btn-ghost">Schließen</button>
-          <button type="submit" id="mass-submit" class="btn btn-primary">Hochladen</button>
+          <button type="button" id="mass-cancel" class="btn btn-ghost">Close</button>
+          <button type="submit" id="mass-submit" class="btn btn-primary">Upload</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- Login / Registrierung -->
+  <!-- Sign in / register -->
   <div id="auth" class="modal" hidden>
     <div class="modal-card auth-card">
       <div class="modal-head">
-        <h2 class="modal-title">Piano Noten</h2>
-        <button id="auth-close" class="icon-btn" aria-label="Schließen">✕</button>
+        <h2 class="modal-title">Piano Sheets</h2>
+        <button id="auth-close" class="icon-btn" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body">
         <div class="auth-tabs">
-          <button id="tab-login" class="auth-tab active" type="button">Anmelden</button>
-          <button id="tab-register" class="auth-tab" type="button">Registrieren</button>
+          <button id="tab-login" class="auth-tab active" type="button">Sign in</button>
+          <button id="tab-register" class="auth-tab" type="button">Register</button>
         </div>
         <form id="auth-form" class="auth-form">
-          <input id="auth-user" type="text" placeholder="Benutzername" autocomplete="username" required />
-          <input id="auth-pass" type="password" placeholder="Passwort" autocomplete="current-password" required />
+          <input id="auth-user" type="text" placeholder="Username" autocomplete="username" required />
+          <input id="auth-pass" type="password" placeholder="Password" autocomplete="current-password" required />
           <p id="auth-msg" class="auth-msg" hidden></p>
-          <button id="auth-submit" type="submit" class="btn btn-primary">Anmelden</button>
+          <button id="auth-submit" type="submit" class="btn btn-primary">Sign in</button>
         </form>
       </div>
     </div>
   </div>
 
-  <!-- Admin-Dashboard: Benutzer freigeben/ablehnen + API-Tokens -->
+  <!-- Admin: approve users + API tokens -->
   <div id="admin-modal" class="modal" hidden>
     <div class="modal-card">
       <div class="modal-head">
-        <h2 class="modal-title">🛡 Admin</h2>
-        <button id="admin-close" class="icon-btn" aria-label="Schließen">✕</button>
+        <h2 class="modal-title">Admin</h2>
+        <button id="admin-close" class="icon-btn" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body">
         <div class="auth-tabs">
-          <button id="admin-tab-users" class="auth-tab active" type="button">Benutzer</button>
-          <button id="admin-tab-tokens" class="auth-tab" type="button">API-Tokens</button>
+          <button id="admin-tab-users" class="auth-tab active" type="button">Users</button>
+          <button id="admin-tab-tokens" class="auth-tab" type="button">API tokens</button>
         </div>
 
         <div id="admin-users" class="admin-users"></div>
 
         <div id="admin-tokens-pane" hidden>
           <p class="field-hint">
-            API-Tokens erlauben automatisierte Uploads ohne Login
-            (<code>Authorization: Bearer …</code>). Die Anleitung dazu steht im
-            HTML-Quelltext dieser Seite unter <code>#ai-upload-guide</code>.
+            API tokens allow automated uploads without a login
+            (<code>Authorization: Bearer …</code>). The guide for that is in
+            the HTML source of this page under <code>#ai-upload-guide</code>.
           </p>
           <div class="newcat">
-            <input id="token-name" type="text" placeholder="Name, z.B. import-skript" autocomplete="off" />
-            <button type="button" id="token-add" class="btn btn-primary">Token erstellen</button>
+            <input id="token-name" type="text" placeholder="Name, e.g. import-script" autocomplete="off" />
+            <button type="button" id="token-add" class="btn btn-primary">Create token</button>
           </div>
           <div id="token-fresh" class="token-fresh" hidden></div>
           <div id="admin-tokens" class="admin-users"></div>
@@ -401,70 +382,67 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- ===================================================================
-       ANLEITUNG FÜR AUTOMATISIERTE UPLOADS (KI-Agenten, Skripte)
-       Absichtlich versteckt: steht nur im HTML-Quelltext, nicht auf der Seite.
+       GUIDE FOR AUTOMATED UPLOADS (AI agents, scripts)
+       Hidden on purpose: present in the HTML source, never rendered.
        =================================================================== -->
   <section id="ai-upload-guide" hidden aria-hidden="true" data-robots="noindex">
-    <h2>Piano Noten – API-Anleitung für automatisierte Uploads</h2>
+    <h2>Piano Sheets - API guide for automated uploads</h2>
     <pre>
-# Piano Noten – Upload-API
+# Piano Sheets - upload API
 
-Du liest die versteckte Anleitung dieser Noten-Bibliothek. Sie beschreibt,
-wie du Klaviernoten (PDF) automatisiert hinzufügst. Basis-URL ist der
-Ursprung dieser Seite, im Folgenden {BASE}.
+You are reading the hidden guide of this sheet-music library. It explains how
+to add piano sheets (PDF) programmatically. The base URL is this page's own
+origin, written {BASE} below.
 
-## 1. Authentifizierung
+## 1. Authentication
 
-Jeder schreibende Aufruf braucht ein API-Token:
+Every writing call needs an API token:
 
     Authorization: Bearer piano_xxxxxxxxxxxxxxxx
 
-Alternativ: Header `X-API-Key: piano_xxxx`.
-Tokens erstellt der Besitzer in der App unter "🛡 Admin" → "API-Tokens".
-Ohne Token bekommst du HTTP 401. Token prüfen:
+Alternatively the header `X-API-Key: piano_xxxx`.
+The owner creates tokens in the app under "Admin" -> "API tokens".
+Without a token you get HTTP 401. Check a token with:
 
     curl -H "Authorization: Bearer $TOKEN" {BASE}/api/whoami
 
-## 2. Die zwei Speicher-Ebenen – WICHTIG
+## 2. The two storage tiers - IMPORTANT
 
-| Ebene      | storage      | wofür                                                      |
-|------------|--------------|------------------------------------------------------------|
-| Ausgewählt | `selected`   | handverlesen, vollständig gepflegt. NUR wenn ausdrücklich gewünscht. |
-| Massen     | `mass`       | unsortierte Sammlungen, Massen-Import. **Standard für dich.** |
+| Tier         | storage     | what it is for                                           |
+|--------------|-------------|----------------------------------------------------------|
+| Selected     | `selected`  | hand-picked, fully curated. ONLY when explicitly asked.  |
+| Bulk storage | `mass`      | unsorted collections, bulk import. **Your default.**     |
 
-Regel: Lädst du mehrere Dateien oder eine ganze Sammlung hoch, nimm IMMER
-`mass`. Kategorisiere dort nichts "nach Gefühl" – unsortiert ist erwünscht,
-der Besitzer sortiert später selbst um. Nach `selected` schiebst du nur,
-wenn es ausdrücklich verlangt wird.
+Both tiers behave identically and a sheet can be moved either way at any
+time. Rule for you: when uploading several files or a whole collection,
+always use `mass`. Do not categorise things there by guesswork - unsorted is
+wanted, the owner sorts later. Only put things in `selected` when asked to.
 
-## 3. Massen-Upload (der normale Weg)
+## 3. Bulk upload (the normal path)
 
-### 3a. multipart/form-data – echte Dateien, mehrere pro Request
+### 3a. multipart/form-data - real files, several per request
 
     curl -X POST {BASE}/api/mass/upload \
       -H "Authorization: Bearer $TOKEN" \
-      -F "collection=Drive-Import 2026-10" \
-      -F "files=@/pfad/Stueck A.pdf" \
-      -F "files=@/pfad/Stueck B.pdf"
+      -F "files=@/path/Piece A.pdf" \
+      -F "files=@/path/Piece B.pdf"
 
-Felder (alle außer `files` optional):
-  files          Datei, mehrfach wiederholbar. Der Titel kommt aus dem Dateinamen.
-  collection     Name der Sammlung; wird angelegt, wenn unbekannt.
-  categories     mehrfach oder Komma-Liste; gilt für alle Dateien des Requests.
-  tags           mehrfach oder Komma-Liste.
-  storage        `mass` (Standard) oder `selected`.
-  skip_existing  `1` (Standard) oder `0`. Standard übersprungen werden:
-                 identische PDF-Bytes und Titel, die in `selected` schon da sind.
+Fields (everything except `files` is optional):
+  files          the file, repeat it per file. The title comes from the filename.
+  categories     repeated or comma separated; applies to every file in the request.
+  tags           repeated or comma separated.
+  storage        `mass` (default) or `selected`.
+  skip_existing  `1` (default) or `0`. By default these are skipped:
+                 identical PDF bytes, and titles already present in `selected`.
 
-Praxistipp: ca. 10–25 Dateien pro Request, nicht alle auf einmal.
+Practical tip: about 10-25 files per request, not all of them at once.
 
-### 3b. application/json – wenn du Metadaten mitgibst
+### 3b. application/json - when you have metadata to pass
 
     curl -X POST {BASE}/api/mass/upload \
       -H "Authorization: Bearer $TOKEN" \
       -H "Content-Type: application/json" \
       -d '{
-            "collection": "Drive-Import 2026-10",
             "storage": "mass",
             "skip_existing": true,
             "items": [
@@ -482,24 +460,24 @@ Praxistipp: ca. 10–25 Dateien pro Request, nicht alle auf einmal.
             ]
           }'
 
-`pdf_base64` ist Standard-Base64 der reinen PDF-Bytes (kein `data:`-Präfix).
+`pdf_base64` is standard base64 of the raw PDF bytes (no `data:` prefix).
 
-### Antwort (beide Wege)
+### Response (both paths)
 
     {
-      "storage": "mass", "collection": "…",
+      "storage": "mass",
       "received": 2, "created": 1, "skipped": 1, "failed": 0,
       "results": [
-        { "filename": "Stueck A.pdf", "title": "Stueck A", "status": "created", "id": 42, "bytes": 191233 },
-        { "filename": "Stueck B.pdf", "title": "Stueck B", "status": "skipped",
-          "reason": "identisches PDF ist bereits gespeichert" }
+        { "filename": "Piece A.pdf", "title": "Piece A", "status": "created", "id": 42, "bytes": 191233 },
+        { "filename": "Piece B.pdf", "title": "Piece B", "status": "skipped",
+          "reason": "an identical PDF is already stored" }
       ]
     }
 
-`status` ist `created`, `skipped` oder `error`. Prüfe das Feld immer und
-lade `skipped` nicht erneut hoch.
+`status` is `created`, `skipped` or `error`. Always check that field and do
+not re-upload anything that was `skipped`.
 
-## 4. Einzelnes Stück anlegen
+## 4. Adding a single sheet
 
     curl -X POST {BASE}/api/pieces \
       -H "Authorization: Bearer $TOKEN" \
@@ -508,81 +486,78 @@ lade `skipped` nicht erneut hoch.
            "categories":["Game"],"composer":"C418",
            "youtube":"https://youtu.be/…","pdf_base64":"JVBERi0…"}'
 
-Oder als multipart mit Datei-Feld `pdf`. Felder:
-`title` (Pflicht), `categories[]`, `tags[]`, `source`, `youtube`,
-`composer`, `arranger`, `difficulty` (0–5, 0 = unbekannt), `notes`,
-`storage`, `collection`, `pdf_base64`/`pdf_filename`.
+Or as multipart with the file field `pdf`. Fields:
+`title` (required), `categories[]`, `tags[]`, `source`, `youtube`,
+`composer`, `arranger`, `difficulty` (0-5, 0 = unknown), `notes`,
+`storage`, `pdf_base64`/`pdf_filename`.
 
-## 5. Vorher nachsehen, was es schon gibt
+## 5. Look first at what already exists
 
-    GET {BASE}/api/pieces?storage=all          alle Stücke (ohne PDF-Bytes)
+    GET {BASE}/api/pieces                      every sheet (without PDF bytes)
     GET {BASE}/api/pieces?storage=mass
     GET {BASE}/api/pieces?storage=selected&q=unravel
-    GET {BASE}/api/pieces?collection=Drive-Import%202026-10
-    GET {BASE}/api/pieces/42                   einzelnes Stück
-    GET {BASE}/api/stats                       Zahlen pro Ebene
-    GET {BASE}/api/collections                 Sammlungen
-    GET {BASE}/api/categories                  Kategorien
+    GET {BASE}/api/pieces/42                   a single sheet
+    GET {BASE}/api/stats                       counts per tier
+    GET {BASE}/api/categories                  categories
 
-Diese Lese-Endpunkte sind ohne Token erreichbar. Zusätzlich:
-`limit` und `offset` für Seitenweise, `q` für Titel/Komponist/Arrangeur/Dateiname.
-Die PDF-Bytes selbst (`GET /api/pieces/:id/pdf`) brauchen Token oder Login.
+These read endpoints work without a token. In addition: `limit` and `offset`
+for paging, `q` searches title/composer/arranger/filename. `storage` accepts
+`selected`, `mass` or `all` (the default).
+The PDF bytes themselves (`GET /api/pieces/:id/pdf`) need a token or a login.
 
-**Mach das zuerst.** Vergleiche Titel, bevor du hochlädst, statt dich nur
-auf `skip_existing` zu verlassen.
+**Do this first.** Compare titles before uploading instead of relying on
+`skip_existing` alone.
 
-## 6. Umsortieren (Ebene, Kategorien, Sammlung)
+## 6. Re-sorting (tier, categories)
 
-Einzeln:
+A single sheet, either direction:
 
     POST {BASE}/api/pieces/42/move
-    {"storage":"selected","collection":"Drive-Import 2026-10"}
+    {"storage":"selected"}
 
-In einem Schwung (max. 1000 ids):
+Many at once (max. 1000 ids):
 
     POST {BASE}/api/pieces/bulk
     {"ids":[42,43,44],
      "storage":"selected",
      "add_categories":["Anime"],
-     "remove_categories":["Unsortiert"],
-     "collection":"Drive-Import 2026-10",
+     "remove_categories":["Unsorted"],
      "arranger":"Animenz",
      "difficulty":4}
 
-Felder sind einzeln optional; `set_categories` ersetzt die Liste komplett,
-`add_categories`/`remove_categories` ändern nur einzelne Einträge.
-Antwort: `{"updated": 3}`.
+Each field is optional on its own. `set_categories` replaces the whole list,
+while `add_categories`/`remove_categories` only change single entries.
+Response: `{"updated": 3}`.
 
-## 7. Bearbeiten statt doppelt anlegen
+## 7. Editing instead of adding twice
 
     PUT {BASE}/api/pieces/42
     {"arranger":"Animenz","difficulty":4}
 
-Mit `Content-Type: application/json` ist das ein Teil-Update: nur die
-mitgeschickten Felder werden geändert. Als multipart werden alle bekannten
-Felder gesetzt (was fehlt, wird geleert) – für Teil-Updates also JSON nehmen.
+With `Content-Type: application/json` this is a partial update: only the
+fields you send are changed. As multipart every known field is set (anything
+missing is cleared) - so use JSON for partial updates.
 
-Neues PDF nachliefern: `{"pdf_base64":"…","pdf_filename":"x.pdf"}`.
+Attach a new PDF later: `{"pdf_base64":"…","pdf_filename":"x.pdf"}`.
 
-## 8. Sammlungen und Kategorien
+## 8. Categories
 
-    POST {BASE}/api/collections   {"name":"Drive-Import 2026-10","description":"…"}
     POST {BASE}/api/categories    {"name":"Anime","color":"#f778ba"}
 
-Ein unbekannter `collection`-Name beim Upload legt die Sammlung automatisch an.
+An unknown category name on upload creates the category automatically.
 
-## 9. Regeln, an die du dich halten sollst
+## 9. Rules you should follow
 
-1. Massen-Uploads immer nach `storage: "mass"`, unsortiert. Nicht raten.
-2. Vorher `GET /api/pieces?storage=all` lesen und Titel abgleichen.
-3. `skip_existing` angelassen; `status: "skipped"` respektieren.
-4. Nichts löschen. `DELETE /api/pieces/:id` ist nur ein Archiv-Verschieben,
-   und selbst das machst du nur auf ausdrückliche Bitte.
-5. Keine erfundenen Metadaten. Lieber ein leeres Feld als ein geratener
-   Komponist, eine geratene Schwierigkeit oder eine geratene Kategorie.
-6. Dateinamen sinnvoll lassen – der Titel wird daraus abgeleitet.
-7. Bei HTTP 401 das Token prüfen, nicht Aufrufe wiederholen.
-8. In Häppchen hochladen (10–25 Dateien) und das Ergebnis je Request prüfen.
+1. Bulk uploads always go to `storage: "mass"`, unsorted. Do not guess.
+2. Read `GET /api/pieces` first and compare titles.
+3. Leave `skip_existing` on; respect `status: "skipped"`.
+4. Never delete. `DELETE /api/pieces/:id` only moves a sheet to the archive,
+   and even that you only do when explicitly asked.
+5. No invented metadata. An empty field is better than a guessed composer, a
+   guessed difficulty or a guessed category.
+6. Keep filenames meaningful - the title is derived from them.
+7. On HTTP 401 check the token instead of retrying the call.
+8. Upload in batches (10-25 files) and check the result of every request.
     </pre>
   </section>
 

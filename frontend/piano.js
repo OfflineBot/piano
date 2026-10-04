@@ -1,10 +1,10 @@
 /* ===================================================================
- *  Piano Mode – Vollbild-Noten fürs Tablet.
- *    • rendert die PDF-Seiten scharf per PDF.js auf ein Canvas
- *    • Tippen/Klick auf die RECHTE Hälfte  -> nächste Seite
- *    • Tippen/Klick auf die LINKE  Hälfte  -> vorherige Seite
- *    • Pfeiltasten / Leertaste funktionieren ebenfalls
- *    • echtes Vollbild (Fullscreen-API), HUD blendet sich aus
+ *  Piano mode - full-screen sheets for the tablet.
+ *    - renders the PDF pages crisply onto a canvas via PDF.js
+ *    - tap/click on the RIGHT half -> next page
+ *    - tap/click on the LEFT  half -> previous page
+ *    - arrow keys / space bar work as well
+ *    - real full screen (Fullscreen API), the HUD fades out
  * =================================================================== */
 
 import * as pdfjsLib from "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.7.76/build/pdf.min.mjs";
@@ -22,12 +22,12 @@ const nextZone = document.getElementById("piano-next");
 const hud      = document.getElementById("piano-hud");
 const loading  = document.getElementById("piano-loading");
 
-let pdfDoc   = null;   // aktuelles PDF-Dokument
-let pageNum  = 1;      // aktuelle Seite
-let rendering = false; // gerade am Rendern?
-let pending  = null;   // gewünschte Seite, falls während Rendern angefragt
-let curUrl   = null;   // Quelle des aktuell geladenen PDFs
-let open     = false;  // Piano Mode sichtbar?
+let pdfDoc   = null;   // the current PDF document
+let pageNum  = 1;      // the current page
+let rendering = false; // currently rendering?
+let pending  = null;   // page requested while a render was running
+let curUrl   = null;   // source of the PDF currently loaded
+let open     = false;  // is piano mode visible?
 let hudTimer = null;
 
 /* ---------- Öffnen ---------- */
@@ -41,7 +41,7 @@ async function openPiano(piece) {
   requestFullscreen();
   showHud();
 
-  // Nur neu laden, wenn ein anderes PDF gewünscht ist
+  // Only reload when a different PDF is requested
   if (curUrl !== piece.pdf) {
     loading.hidden = false;
     pdfDoc = null;
@@ -49,7 +49,7 @@ async function openPiano(piece) {
     try {
       pdfDoc = await pdfjsLib.getDocument(piece.pdf).promise;
     } catch (err) {
-      loading.textContent = "PDF konnte nicht geladen werden.";
+      loading.textContent = "Could not load the PDF.";
       console.error("Piano Mode:", err);
       return;
     }
@@ -74,7 +74,7 @@ async function renderPage(n) {
   const vw   = window.innerWidth;
   const vh   = window.innerHeight;
 
-  // Ganze Seite einpassen (Breite UND Höhe sichtbar)
+  // Fit the whole page (both width AND height visible)
   const base  = page.getViewport({ scale: 1 });
   const scale = Math.min(vw / base.width, vh / base.height);
   const vp    = page.getViewport({ scale: scale * dpr });
@@ -97,7 +97,7 @@ async function renderPage(n) {
   }
 }
 
-/* ---------- Blättern ---------- */
+/* ---------- Paging ---------- */
 function go(delta) {
   if (!pdfDoc) return;
   const n = pageNum + delta;
@@ -107,7 +107,7 @@ function go(delta) {
   showHud();
 }
 
-/* Tap-Zonen ausgrauen, wenn am Anfang/Ende */
+/* Grey out the tap zones at the first/last page */
 function updateZones() {
   if (!pdfDoc) return;
   prevZone.classList.toggle("disabled", pageNum <= 1);
@@ -132,7 +132,7 @@ function exitFullscreen() {
   if (document.fullscreenElement && fn) { try { fn.call(document); } catch (_) {} }
 }
 
-/* ---------- Schließen ---------- */
+/* ---------- Closing ---------- */
 function closePiano() {
   if (!open) return;
   open = false;
@@ -146,7 +146,7 @@ nextZone.addEventListener("click", () => go(1));
 prevZone.addEventListener("click", () => go(-1));
 closeBtn.addEventListener("click", (e) => { e.stopPropagation(); closePiano(); });
 
-// Neu rendern bei Größen-/Ausrichtungsänderung (entprellt)
+// Re-render on resize / orientation change (debounced)
 let resizeTimer = null;
 window.addEventListener("resize", () => {
   if (!open || !pdfDoc) return;
@@ -164,10 +164,10 @@ window.addEventListener("keydown", (e) => {
 // HUD bei Mausbewegung kurz zeigen
 overlay.addEventListener("mousemove", () => { if (open) showHud(); });
 
-// Verlässt der Nutzer das System-Vollbild, Piano Mode schließen
+// When the user leaves system full screen, close piano mode
 document.addEventListener("fullscreenchange", () => {
   if (open && !document.fullscreenElement) closePiano();
 });
 
-/* Nach außen verfügbar machen (app.js ruft es auf) */
+/* Expose it (app.js calls this) */
 window.PianoMode = { open: openPiano };

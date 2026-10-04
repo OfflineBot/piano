@@ -1,7 +1,7 @@
 package main
 
-// Datenbank: Verbindung, Schema, Migrationen, Seed.
-// Alles (Metadaten + PDF-Bytes) liegt in PostgreSQL – nichts mehr in git.
+// Database: connection, schema, migrations, seed.
+// Everything (metadata *and* the PDF bytes) lives in PostgreSQL.
 
 import (
 	"context"
@@ -19,10 +19,13 @@ import (
 
 var pool *pgxpool.Pool
 
-// Die zwei Speicher-Ebenen:
+// The two storage tiers:
 //
-//	selected = handverlesen, vollständig gepflegt (die eigentliche Bibliothek)
-//	mass     = Massenspeicher: unsortierte Sammlungen, automatisiert hochgeladen
+//	selected = hand-picked, fully curated (the actual library)
+//	mass     = bulk storage: unsorted collections, filled automatically
+//
+// Both tiers look and behave the same in the UI; a sheet can be moved
+// freely in either direction.
 const (
 	StorageSelected = "selected"
 	StorageMass     = "mass"
@@ -32,7 +35,7 @@ func validStorage(s string) bool {
 	return s == StorageSelected || s == StorageMass
 }
 
-// Farbpalette für automatisch angelegte Kategorien
+// Colour palette for categories created automatically
 var palette = []string{
 	"#3fb950", "#d29922", "#f778ba", "#6ea8fe", "#a371f7",
 	"#ff7b72", "#39c5cf", "#e3b341", "#db61a2", "#7ee787",
@@ -70,14 +73,14 @@ func initDB() error {
 				break
 			}
 		}
-		log.Println("Warte auf Datenbank...")
+		log.Println("Waiting for the database...")
 		time.Sleep(1500 * time.Millisecond)
 	}
 	if err != nil {
 		return err
 	}
 
-	// Zuerst die Auth-Tabellen: api_tokens in migrate() verweist auf users.
+	// Auth tables first: api_tokens in migrate() references users.
 	if err := initAuth(ctx); err != nil {
 		return err
 	}
@@ -87,7 +90,9 @@ func initDB() error {
 	return seed(ctx)
 }
 
-// Migrationen sind rein additiv: es wird nie etwas gelöscht oder zurückgesetzt.
+// Migrations are strictly additive: nothing is ever dropped or reset.
+// Columns of features that were removed again (wishes, collections) stay in
+// place on purpose - dropping them could destroy sheets.
 func migrate(ctx context.Context) error {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS categories (
@@ -107,22 +112,12 @@ func migrate(ctx context.Context) error {
 			created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 		);`,
 
-		// Bestandsmigrationen (ältere DBs)
+		// Migrations for older databases
 		`ALTER TABLE pieces ADD COLUMN IF NOT EXISTS youtube TEXT NOT NULL DEFAULT '';`,
 		`ALTER TABLE pieces ADD COLUMN IF NOT EXISTS archived BOOLEAN NOT NULL DEFAULT false;`,
-		`ALTER TABLE pieces ADD COLUMN IF NOT EXISTS wish BOOLEAN NOT NULL DEFAULT false;`,
 
-		// Sammlungen für den Massenspeicher
-		`CREATE TABLE IF NOT EXISTS collections (
-			id          SERIAL PRIMARY KEY,
-			name        TEXT UNIQUE NOT NULL,
-			description TEXT NOT NULL DEFAULT '',
-			created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-		);`,
-
-		// Speicher-Ebene + erweiterte Metadaten
+		// Storage tier + extended metadata
 		`ALTER TABLE pieces ADD COLUMN IF NOT EXISTS storage TEXT NOT NULL DEFAULT 'selected';`,
-		`ALTER TABLE pieces ADD COLUMN IF NOT EXISTS collection_id INTEGER REFERENCES collections(id) ON DELETE SET NULL;`,
 		`ALTER TABLE pieces ADD COLUMN IF NOT EXISTS composer TEXT NOT NULL DEFAULT '';`,
 		`ALTER TABLE pieces ADD COLUMN IF NOT EXISTS arranger TEXT NOT NULL DEFAULT '';`,
 		`ALTER TABLE pieces ADD COLUMN IF NOT EXISTS difficulty SMALLINT NOT NULL DEFAULT 0;`,
@@ -132,16 +127,15 @@ func migrate(ctx context.Context) error {
 		`ALTER TABLE pieces ADD COLUMN IF NOT EXISTS pdf_size INTEGER;`,
 		`ALTER TABLE pieces ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();`,
 
-		// Alte Zeilen auf eine gültige Ebene ziehen (Default greift nur bei neuen Zeilen)
+		// Pull old rows onto a valid tier (the default only applies to new rows)
 		`UPDATE pieces SET storage = 'selected' WHERE storage IS NULL OR storage NOT IN ('selected','mass');`,
 
-		`CREATE INDEX IF NOT EXISTS pieces_storage_idx ON pieces (storage, archived, wish);`,
-		`CREATE INDEX IF NOT EXISTS pieces_collection_idx ON pieces (collection_id);`,
-		// Absichtlich NICHT unique: identische PDFs sollen den Start nie blockieren.
-		// Duplikat-Erkennung passiert bewusst in der Anwendung (siehe mass.go).
+		`CREATE INDEX IF NOT EXISTS pieces_storage_idx ON pieces (storage, archived);`,
+		// Deliberately NOT unique: identical PDFs must never block startup.
+		// Duplicate detection happens in the application (see mass.go).
 		`CREATE INDEX IF NOT EXISTS pieces_sha_idx ON pieces (pdf_sha256);`,
 
-		// API-Tokens für automatisierte Uploads
+		// API tokens for automated uploads
 		`CREATE TABLE IF NOT EXISTS api_tokens (
 			id           SERIAL PRIMARY KEY,
 			name         TEXT NOT NULL,
@@ -157,11 +151,10 @@ func migrate(ctx context.Context) error {
 			return fmt.Errorf("migration %q: %w", firstLine(s), err)
 		}
 	}
-	// Nachtragen von Hash/Größe ist reine Kosmetik an bestehenden Zeilen.
-	// Scheitert das, soll die App trotzdem starten – die Noten sind davon
-	// nicht betroffen.
+	// Backfilling hash/size only touches metadata of existing rows. If it
+	// fails the app must still start - the sheets themselves are unaffected.
 	if err := backfillPdfMeta(ctx); err != nil {
-		log.Println("Warnung: PDF-Metadaten konnten nicht nachgetragen werden:", err)
+		log.Println("Warning: could not backfill PDF metadata:", err)
 	}
 	return nil
 }
@@ -173,8 +166,8 @@ func firstLine(s string) string {
 	return strings.TrimSpace(s)
 }
 
-// Hash & Größe für PDFs nachtragen, die vor der Migration hochgeladen wurden.
-// Nur einmal nötig; läuft danach ins Leere.
+// Backfill hash & size for PDFs uploaded before the migration.
+// Only needed once; a no-op afterwards.
 func backfillPdfMeta(ctx context.Context) error {
 	rows, err := pool.Query(ctx,
 		`SELECT id, pdf_data FROM pieces
@@ -209,12 +202,12 @@ func backfillPdfMeta(ctx context.Context) error {
 		}
 	}
 	if len(todo) > 0 {
-		log.Printf("PDF-Metadaten für %d Stücke nachgetragen", len(todo))
+		log.Printf("Backfilled PDF metadata for %d pieces", len(todo))
 	}
 	return nil
 }
 
-// Kategorie anlegen/aktualisieren (Farbe wird gesetzt)
+// Create or update a category (its colour is set)
 func upsertCategory(ctx context.Context, name, color string) error {
 	if color == "" {
 		color = pickColor(name)
@@ -225,7 +218,7 @@ func upsertCategory(ctx context.Context, name, color string) error {
 	return err
 }
 
-// Kategorien anlegen, falls noch nicht vorhanden (Farbe nur beim Neuanlegen)
+// Create categories unless they already exist (colour only set on creation)
 func ensureCategories(ctx context.Context, names []string) error {
 	for _, n := range names {
 		if _, err := pool.Exec(ctx,
@@ -237,9 +230,11 @@ func ensureCategories(ctx context.Context, names []string) error {
 	return nil
 }
 
-// ---------- Startdaten ----------
-// Es werden bewusst KEINE PDFs oder Stücke aus dem Repo eingespielt.
-// Angelegt werden lediglich ein paar Standard-Kategorien mit Farben.
+// ---------- Initial data ----------
+// No PDFs or pieces are seeded from the repo on purpose. Sheets (including
+// their PDFs) are managed solely through the app and live only on the hosting
+// machine (volume "pgdata"). All that is created here are a few default
+// categories with colours.
 func seed(ctx context.Context) error {
 	seedCats := []struct{ Name, Color string }{
 		{"Game", "#3fb950"}, {"Movie", "#d29922"}, {"Anime", "#f778ba"},

@@ -1,4 +1,4 @@
-/* ===== Theme (Dark Mode als Standard) ===== */
+/* ===== Theme (dark mode is the default) ===== */
 :root {
   --bg:            #0f1115;
   --bg-elev:       #171a21;
@@ -16,7 +16,7 @@
 
 * { box-sizing: border-box; }
 
-/* hidden-Attribut muss display:flex/inline-flex etc. immer schlagen */
+/* the hidden attribute must always beat display:flex/inline-flex etc. */
 [hidden] { display: none !important; }
 
 html, body { margin: 0; padding: 0; }
@@ -77,7 +77,7 @@ body {
 }
 #search::placeholder { color: var(--text-dim); }
 
-/* ===== Filter-Button + Popover ===== */
+/* ===== Filter button + popover ===== */
 .filter-menu { position: relative; flex: none; }
 
 .filter-btn {
@@ -147,7 +147,7 @@ body {
 }
 .fp-count { font-size: 0.85rem; color: var(--text-dim); }
 
-/* ===== Aktive-Filter-Leiste ===== */
+/* ===== Active filter bar ===== */
 .active-bar {
   max-width: 1200px;
   margin: 0 auto;
@@ -240,7 +240,7 @@ main {
   .grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 }
 
-/* ===== Kachel ===== */
+/* ===== Card ===== */
 .card {
   background: var(--bg-elev);
   border: 1px solid var(--border);
@@ -372,7 +372,7 @@ main {
   font-size: 1.05rem;
 }
 
-/* ===== Viewer / Vorschau ===== */
+/* ===== Viewer / preview ===== */
 .viewer {
   position: fixed;
   inset: 0;
@@ -442,12 +442,12 @@ main {
 }
 
 /* ===================================================================
- *  Piano Mode – Vollbild-Noten
+ *  Piano mode - full-screen sheets
  * =================================================================== */
 .piano {
   position: fixed;
   inset: 0;
-  z-index: 1000;              /* über dem Vorschau-Viewer */
+  z-index: 1000;              /* above the preview viewer */
   background: #000;
   display: flex;
   align-items: center;
@@ -465,7 +465,7 @@ main {
   -webkit-user-select: none;
 }
 
-/* Unsichtbare Tipp-Zonen: linke & rechte Bildschirmhälfte */
+/* invisible tap zones: left and right half of the screen */
 .piano-zone {
   position: absolute;
   top: 0;
@@ -483,13 +483,13 @@ main {
 .piano-next { right: 0; }
 .piano-zone.disabled { cursor: default; }
 
-/* HUD (Titel, Seitenzahl, Schließen) – blendet sich aus */
+/* HUD (title, page number, close) - fades out */
 .piano-hud {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  z-index: 2;                 /* über den Tipp-Zonen */
+  z-index: 2;                 /* above the tap zones */
   display: flex;
   align-items: center;
   gap: 12px;
@@ -538,7 +538,7 @@ main {
 .piano-loading[hidden] { display: none; }
 
 /* ===================================================================
- *  Karten-Werkzeuge (Bearbeiten / Löschen)
+ *  Card tools (edit / archive)
  * =================================================================== */
 .card { position: relative; }
 .card-tools {
@@ -553,7 +553,7 @@ main {
 }
 .card:hover .card-tools,
 .card:focus-within .card-tools { opacity: 1; }
-@media (hover: none) { .card-tools { opacity: 1; } } /* Touch: immer sichtbar */
+@media (hover: none) { .card-tools { opacity: 1; } } /* touch: always visible */
 .card-tool {
   width: 30px;
   height: 30px;
@@ -572,7 +572,7 @@ main {
 .card-tool-del:hover { border-color: #e5534b; color: #e5534b; }
 
 /* ===================================================================
- *  Modal (Hinzufügen / Bearbeiten / Detail)
+ *  Modal (add / edit / detail)
  * =================================================================== */
 .modal {
   position: fixed;
@@ -701,7 +701,7 @@ main {
  *  Auth: Login-Gate, Benutzerbereich, Admin-Dashboard
  * =================================================================== */
 
-/* Solange nicht angemeldet: App-Inhalt komplett ausblenden */
+/* While signed out: hide the app content entirely */
 body.gated .topbar,
 body.gated main { display: none; }
 
@@ -819,10 +819,10 @@ body.gated main { display: none; }
 .admin-acts .btn { padding: 6px 10px; font-size: 0.85rem; }
 
 /* ===================================================================
- *  Redesign: volle Breite, linke Filter-Leiste, größere Karten
+ *  Layout: full width, filter sidebar on the left, larger cards
  * =================================================================== */
 
-/* Topbar & Layout füllen die ganze Breite */
+/* topbar & layout fill the full width */
 .topbar-inner { max-width: none; }
 
 .layout {
@@ -880,7 +880,7 @@ main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
 .side-item:hover { background: var(--bg-elev); color: var(--text); }
 .side-item.active { background: var(--bg-elev-2); color: var(--text); }
 
-/* Kategorien: nur ausgewählte werden farbig */
+/* categories: only the selected ones get colour */
 .cat-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--text-dim); flex: none; }
 .cat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cat-item.active {
@@ -898,7 +898,7 @@ main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
   .side-item { width: auto; }
 }
 
-/* ---- Grid & Karten: größer, füllen die Breite ---- */
+/* ---- grid & cards: larger, filling the width ---- */
 .grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
 @media (min-width: 640px) { .grid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); } }
 
@@ -908,7 +908,7 @@ main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
 .card-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
 .card-actions { display: flex; gap: 8px; padding: 0 14px 14px; align-items: center; justify-content: flex-end; }
 
-/* Nicht vorhandene Noten: ausgegraut statt rot */
+/* Sheets without a PDF: greyed out rather than red */
 .card.dim { opacity: 0.5; }
 .card.dim:hover { opacity: 0.8; border-color: var(--border); box-shadow: none; }
 
@@ -952,7 +952,7 @@ main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
 .lock-btn:hover { border-color: var(--accent); }
 .restore-btn:hover { border-color: #3fb950; color: #3fb950; }
 
-/* Modal-Schließen-Icon */
+/* modal close icon */
 .icon-btn {
   width: 36px; height: 36px; flex: none;
   border: 1px solid var(--border); border-radius: 9px;
@@ -961,7 +961,7 @@ main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
 }
 .icon-btn:hover { border-color: var(--accent); }
 
-/* ---- Detail-Ansicht (größer & einheitlich) ---- */
+/* ---- detail view (larger and consistent) ---- */
 .detail-card { max-width: 660px; }
 .detail-body { gap: 18px; }
 .detail-cats { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -970,7 +970,7 @@ main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
 .detail-lock { width: 100%; margin: 0; color: var(--text-dim); font-size: 0.92rem; }
 .detail-tools { display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--border); padding-top: 14px; }
 
-/* Einheitliche Pill-Buttons in der Detail-Ansicht */
+/* Consistent pill buttons in the detail view */
 .pill {
   display: inline-flex; align-items: center; gap: 8px;
   padding: 10px 16px; border-radius: 12px;
@@ -990,7 +990,7 @@ main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
 .auth-card { max-width: 400px; padding: 0; box-shadow: var(--shadow); }
 .auth-tabs { margin-top: 0; }
 
-/* ---- Wünsche: Badge, Approve/Reject, Toast ---- */
+/* ---- badge and toast ---- */
 .side-badge {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 20px; height: 20px; padding: 0 6px;
@@ -1030,10 +1030,12 @@ main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* ===================================================================
- *  Speicher-Ebenen: Massenspeicher-Liste, Sammel-Aktionen, Upload
+ *  Storage tiers: multi-select on the cards, bulk actions, bulk upload.
+ *  Both tiers use the exact same card design - only the bulk actions
+ *  decide where a sheet ends up.
  * =================================================================== */
 
-/* --- Umschalter im Formular (Ausgewählt / Massenspeicher) --- */
+/* --- Segmented switch (Selected / Bulk storage) --- */
 .seg {
   display: inline-flex;
   padding: 3px;
@@ -1041,9 +1043,10 @@ main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
   background: var(--chip);
   border: 1px solid var(--border);
   border-radius: 999px;
+  align-self: flex-start;
 }
 .seg-btn {
-  padding: 7px 14px;
+  padding: 7px 15px;
   font-size: 0.88rem;
   font-weight: 600;
   color: var(--text-dim);
@@ -1056,11 +1059,33 @@ main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
 .seg-btn:hover { color: var(--text); }
 .seg-btn.active { background: var(--chip-active); color: var(--text); }
 
-/* --- Zwei Felder nebeneinander --- */
+/* --- Two fields side by side --- */
 .field-row { display: flex; gap: 12px; flex-wrap: wrap; }
 .field-row .field { flex: 1 1 180px; min-width: 0; }
 
-/* --- Sammel-Aktionen (erscheint bei Mehrfachauswahl) --- */
+/* --- Header above the grid --- */
+.main-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.main-head .count { margin: 0 0 12px; }
+.select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 0.86rem;
+  color: var(--text-dim);
+  cursor: pointer;
+  user-select: none;
+}
+.select-all input { width: 16px; height: 16px; accent-color: var(--accent-strong); cursor: pointer; }
+.select-all:hover { color: var(--text); }
+
+/* --- Bulk actions (appears when something is selected) --- */
 .bulkbar {
   position: sticky;
   top: 72px;
@@ -1069,7 +1094,7 @@ main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
   padding: 10px 14px;
   background: var(--bg-elev-2);
   border: 1px solid var(--accent-strong);
@@ -1091,85 +1116,113 @@ main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
 .bulk-select:hover { border-color: var(--accent); }
 .bulk-select:focus { outline: none; border-color: var(--accent); }
 
-/* --- Massenspeicher: kompakte Liste --- */
-.masslist {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-elev);
-  overflow: hidden;
-}
-.mass-head,
-.mass-row {
-  display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) 150px 150px 86px 108px;
+/* --- Multi-select checkbox on the card --- */
+.card { position: relative; }
+.card-pick {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  opacity: 0;
+  transition: opacity 0.15s;
+  cursor: pointer;
 }
-.mass-head {
-  background: var(--bg-elev-2);
-  border-bottom: 1px solid var(--border);
-  font-size: 0.74rem;
+.card:hover .card-pick,
+.card:focus-within .card-pick,
+.card.picked .card-pick { opacity: 1; }
+@media (hover: none) { .card-pick { opacity: 1; } }
+.card-pick input { width: 17px; height: 17px; accent-color: var(--accent-strong); cursor: pointer; }
+
+.card.picked {
+  border-color: var(--accent-strong);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-elev));
+}
+.card.picked:hover { border-color: var(--accent); }
+
+/* --- Extra info on the card --- */
+.card-title { margin: 0; }
+.card-by {
+  margin: -4px 0 0;
+  font-size: 0.82rem;
+  color: var(--text-dim);
+}
+.card-note { font-size: 0.8rem; color: var(--text-dim); }
+/* The storage tier is not a category - give it a plainer, outlined look
+   so the two are never confused. */
+.tag-tier {
+  padding: 4px 10px;
+  font-size: 0.68rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--text-dim);
+  background: transparent;
+  border: 1px dashed var(--border);
 }
-.mass-row { border-bottom: 1px solid var(--border); transition: background 0.12s; }
-.mass-row:last-child { border-bottom: none; }
-.mass-row:hover { background: var(--bg-elev-2); }
-.mass-row.picked { background: color-mix(in srgb, var(--accent) 12%, var(--bg-elev)); }
-.mass-row.dim .mass-title { color: var(--text-dim); }
-
-.mass-check { display: flex; align-items: center; justify-content: center; }
-.mass-check input { width: 17px; height: 17px; accent-color: var(--accent-strong); cursor: pointer; }
-
-.mass-title {
-  min-width: 0;
-  padding: 0;
-  font-size: 0.95rem;
-  font-weight: 600;
-  text-align: left;
-  color: var(--text);
-  background: none;
-  border: none;
-  cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mass-title:hover { color: var(--accent); text-decoration: underline; }
-
-.mass-col-meta,
-.mass-col-size {
-  font-size: 0.84rem;
+.tag-tier::before { display: none; }
+.tag-plain {
+  --c: var(--border);
   color: var(--text-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+.tag-plain::before { display: none; }
+
+/* Text buttons on the card (no icons, no emoji) */
+.act-btn {
   white-space: nowrap;
+  padding: 6px 14px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--bg-elev-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, transform 0.05s;
 }
-.mass-col-size { text-align: right; }
-.mass-col-acts { display: flex; gap: 6px; justify-content: flex-end; }
-.mass-col-acts .card-tool { position: static; opacity: 1; }
+.act-btn:hover { border-color: var(--accent); }
+.act-btn:active { transform: scale(0.97); }
+.act-play { color: var(--accent); }
 
-@media (max-width: 900px) {
-  .mass-head { display: none; }
-  .mass-row {
-    grid-template-columns: 34px minmax(0, 1fr) auto;
-    grid-template-areas:
-      "check title acts"
-      ".     meta  meta";
-    row-gap: 2px;
-  }
-  .mass-check { grid-area: check; }
-  .mass-title { grid-area: title; white-space: normal; }
-  .mass-col-acts { grid-area: acts; }
-  .mass-row > .mass-col-meta:nth-of-type(1) { grid-area: meta; }
-  .mass-row > .mass-col-meta:nth-of-type(2),
-  .mass-row > .mass-col-size { display: none; }
+/* --- Detail: metadata table --- */
+.detail-meta {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 0;
+  font-size: 0.9rem;
 }
+.detail-meta:empty { display: none; }
+.detail-meta dt { color: var(--text-dim); white-space: nowrap; }
+.detail-meta dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 
-/* --- Massen-Upload: Fortschritt & Bericht --- */
+.detail-tools { flex-wrap: wrap; }
+.detail-tools .pill { flex: none; }
+.pill.danger-pill { color: #e5534b; }
+.pill.danger-pill:hover { border-color: #e5534b; }
+
+/* --- Form: textarea & select in dark mode --- */
+.field textarea,
+.field select {
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 0.95rem;
+  color: var(--text);
+  background: var(--bg-elev-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  resize: vertical;
+}
+.field textarea:focus,
+.field select:focus { outline: none; border-color: var(--accent); }
+
+/* --- Bulk upload: progress & report --- */
 .mass-progress { display: flex; flex-direction: column; gap: 6px; }
 .mass-bar {
   height: 7px;
@@ -1198,43 +1251,7 @@ main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
 .mass-report-line { font-size: 0.8rem; color: var(--text-dim); }
 .mass-report-line.err { color: #e5534b; }
 
-/* --- Zusatz-Infos auf der Kachel --- */
-.card-by { font-size: 0.82rem; color: var(--text-dim); margin-top: -4px; }
-.tag-mass { --c: #8b949e; }
-.tag-plain {
-  --c: var(--border);
-  color: var(--text-dim);
-}
-.tag-plain::before { display: none; }
-
-/* --- Detail: Metadaten-Tabelle --- */
-.detail-meta {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 6px 14px;
-  margin: 0;
-  font-size: 0.9rem;
-}
-.detail-meta:empty { display: none; }
-.detail-meta dt { color: var(--text-dim); white-space: nowrap; }
-.detail-meta dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-
-/* --- Formular: Textarea & Select im Dark Mode --- */
-.field textarea,
-.field select {
-  padding: 10px 12px;
-  font-family: inherit;
-  font-size: 0.95rem;
-  color: var(--text);
-  background: var(--bg-elev-2);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  resize: vertical;
-}
-.field textarea:focus,
-.field select:focus { outline: none; border-color: var(--accent); }
-
-/* --- API-Tokens im Admin-Bereich --- */
+/* --- API tokens in the admin area --- */
 .token-fresh {
   margin: 10px 0;
   padding: 12px;
@@ -1244,8 +1261,10 @@ main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
   display: flex;
   flex-direction: column;
   gap: 8px;
+  align-items: flex-start;
 }
 .token-value {
+  width: 100%;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.85rem;
   color: var(--text);
@@ -1269,6 +1288,7 @@ main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
   border-radius: 5px;
 }
 
-/* Sammlungen in der Seitenleiste: Zähler rechts */
-#collections .side-item { justify-content: space-between; }
-#collections .side-badge { margin-left: auto; }
+/* --- Sidebar nav: label left, count right --- */
+.side-item { justify-content: space-between; gap: 8px; }
+.side-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-item { justify-content: flex-start; }

@@ -1,14 +1,13 @@
 package main
 
-// API-Tokens: Zugang für Automatisierung (Skripte, KI-Agenten) ohne Login.
+// API tokens: access for automation (scripts, AI agents) without a login.
 //
-// Ein Token wird EINMAL im Klartext zurückgegeben und danach nur noch als
-// SHA-256-Hash gespeichert. Mitgeschickt wird es als
-//   Authorization: Bearer <token>      oder   X-API-Key: <token>
+// A token is returned in clear text exactly ONCE and stored only as its
+// SHA-256 hash afterwards. It is sent as
+//   Authorization: Bearer <token>      or   X-API-Key: <token>
 //
-// Tokens hängen am anlegenden Benutzer und erben dessen Rolle. Wird der
-// Benutzer gelöscht, bleibt das Token als einfacher "user" gültig, bis es
-// widerrufen wird.
+// Tokens belong to the user who created them and inherit that role. If the
+// user is deleted the token stays valid as a plain "user" until revoked.
 
 import (
 	"crypto/rand"
@@ -38,7 +37,7 @@ func newAPIToken() string {
 	return tokenPrefix + hex.EncodeToString(b)
 }
 
-// Token aus den Headern ziehen (Bearer oder X-API-Key)
+// Pull the token out of the headers (Bearer or X-API-Key)
 func tokenFromRequest(c *fiber.Ctx) string {
 	if h := strings.TrimSpace(c.Get("Authorization")); h != "" {
 		if len(h) > 7 && strings.EqualFold(h[:7], "bearer ") {
@@ -48,7 +47,7 @@ func tokenFromRequest(c *fiber.Ctx) string {
 	return strings.TrimSpace(c.Get("X-API-Key"))
 }
 
-// Benutzer zu einem API-Token ermitteln (nil = kein/ungültiges Token).
+// Resolve the user behind an API token (nil = missing/invalid token).
 func userFromAPIToken(c *fiber.Ctx) *User {
 	tok := tokenFromRequest(c)
 	if tok == "" || !strings.HasPrefix(tok, tokenPrefix) {
@@ -68,13 +67,13 @@ func userFromAPIToken(c *fiber.Ctx) *User {
 	if err != nil {
 		return nil
 	}
-	// Der Lookup läuft über den Hash des Tokens, nicht über den Klartext.
-	// Verweigert wird nur ein gesperrter Besitzer.
+	// The lookup goes through the token's hash, never the clear text.
+	// The only rejection here is a blocked owner.
 	if status != nil && *status != "approved" {
 		return nil
 	}
 
-	// Letzte Nutzung protokollieren (Fehler hier sind unkritisch)
+	// Record last use (errors here are harmless)
 	if _, err := pool.Exec(c.UserContext(),
 		"UPDATE api_tokens SET last_used_at = now() WHERE id = $1", tokenID); err != nil {
 		log.Println("api_token touch:", err)
@@ -93,7 +92,7 @@ func userFromAPIToken(c *fiber.Ctx) *User {
 	return u
 }
 
-// ---------------- Verwaltung (nur Admin) ----------------
+// ---------------- Management (admin only) ----------------
 
 func listTokens(c *fiber.Ctx) error {
 	rows, err := pool.Query(c.UserContext(), `
@@ -125,7 +124,7 @@ func createToken(c *fiber.Ctx) error {
 	_ = c.BodyParser(&b)
 	name := strings.TrimSpace(b.Name)
 	if name == "" {
-		name = "automatisierung"
+		name = "automation"
 	}
 	if len(name) > 64 {
 		name = name[:64]
@@ -148,17 +147,17 @@ func createToken(c *fiber.Ctx) error {
 		log.Println("createToken:", err)
 		return fiber.ErrInternalServerError
 	}
-	// Klartext nur hier – danach nicht mehr abrufbar.
+	// Clear text only here - it cannot be retrieved again.
 	return c.Status(201).JSON(fiber.Map{
 		"id": id, "name": name, "prefix": prefix, "token": tok,
-		"hint": "Dieses Token wird nur einmal angezeigt. Jetzt kopieren.",
+		"hint": "This token is shown only once. Copy it now.",
 	})
 }
 
 func deleteToken(c *fiber.Ctx) error {
 	id, err := strconv.Atoi(c.Params("id"))
 	if err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": "ungültige ID"})
+		return c.Status(400).JSON(fiber.Map{"error": "invalid id"})
 	}
 	if _, err := pool.Exec(c.UserContext(), "DELETE FROM api_tokens WHERE id = $1", id); err != nil {
 		return fiber.ErrInternalServerError
@@ -166,11 +165,11 @@ func deleteToken(c *fiber.Ctx) error {
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
-// Hilfsendpunkt für Automatisierung: prüft, ob ein Token gültig ist.
+// Helper endpoint for automation: checks whether a token is valid.
 func whoami(c *fiber.Ctx) error {
 	u, _ := c.Locals("user").(*User)
 	if u == nil {
-		return c.Status(401).JSON(fiber.Map{"error": "Nicht angemeldet"})
+		return c.Status(401).JSON(fiber.Map{"error": "not signed in"})
 	}
 	return c.JSON(fiber.Map{
 		"username": u.Username,

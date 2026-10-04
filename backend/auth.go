@@ -1,8 +1,7 @@
 package main
 
-// Authentifizierung: Registrierung (mit Admin-Freigabe), Login/Logout,
-// Session-Cookies, sowie Middleware und Admin-Endpunkte.
-// Ohne gültige Session sind die /api/pieces- und /api/categories-Routen tabu.
+// Authentication: registration (with admin approval), login/logout, session
+// cookies, plus the middleware and the admin endpoints.
 
 import (
 	"context"
@@ -49,7 +48,7 @@ func clearSession(c *fiber.Ctx) {
 	})
 }
 
-// Legt Tabellen an und stellt sicher, dass ein Admin existiert.
+// Creates the tables and makes sure an admin exists.
 func initAuth(ctx context.Context) error {
 	if _, err := pool.Exec(ctx, `CREATE TABLE IF NOT EXISTS users (
 		id            SERIAL PRIMARY KEY,
@@ -70,7 +69,7 @@ func initAuth(ctx context.Context) error {
 		return err
 	}
 
-	// Ersten Admin anlegen, falls noch keiner existiert
+	// Create the first admin unless one exists already
 	adminUser := env("ADMIN_USERNAME", "admin")
 	var n int
 	if err := pool.QueryRow(ctx, "SELECT COUNT(*) FROM users WHERE role='admin'").Scan(&n); err != nil {
@@ -88,9 +87,9 @@ func initAuth(ctx context.Context) error {
 			 ON CONFLICT (username) DO NOTHING`, adminUser, string(hash)); err != nil {
 			return err
 		}
-		log.Printf("Admin-Benutzer angelegt: %q – bitte ADMIN_PASSWORD setzen!", adminUser)
+		log.Printf("Created admin user %q - please set ADMIN_PASSWORD!", adminUser)
 	} else if p := os.Getenv("ADMIN_PASSWORD"); p != "" {
-		// Ist ADMIN_PASSWORD gesetzt, das Passwort des Admins damit synchronisieren.
+		// If ADMIN_PASSWORD is set, sync the admin's password with it.
 		hash, err := bcrypt.GenerateFromPassword([]byte(p), bcrypt.DefaultCost)
 		if err != nil {
 			return err
@@ -104,7 +103,7 @@ func initAuth(ctx context.Context) error {
 	return nil
 }
 
-// Aktuellen Benutzer anhand des Session-Cookies ermitteln (nil = nicht angemeldet)
+// Resolve the current user from the session cookie (nil = not signed in)
 func userFromSession(c *fiber.Ctx) *User {
 	tok := c.Cookies(sessionCookie)
 	if tok == "" {
@@ -122,8 +121,8 @@ func userFromSession(c *fiber.Ctx) *User {
 	return &u
 }
 
-// Akzeptiert ein Session-Cookie (Browser) ODER ein API-Token
-// (Authorization: Bearer … / X-API-Key …) – siehe tokens.go.
+// Accepts a session cookie (browser) OR an API token
+// (Authorization: Bearer … / X-API-Key …) - see tokens.go.
 func requireAuth(c *fiber.Ctx) error {
 	u := userFromSession(c)
 	if u == nil {
@@ -131,7 +130,7 @@ func requireAuth(c *fiber.Ctx) error {
 	}
 	if u == nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
-			"error": "Nicht angemeldet – Session-Cookie oder API-Token (Authorization: Bearer …) nötig",
+			"error": "not signed in - needs a session cookie or an API token (Authorization: Bearer …)",
 		})
 	}
 	c.Locals("user", u)
@@ -141,32 +140,32 @@ func requireAuth(c *fiber.Ctx) error {
 func requireAdmin(c *fiber.Ctx) error {
 	u, _ := c.Locals("user").(*User)
 	if u == nil || u.Role != "admin" {
-		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Nur für Admins"})
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "admins only"})
 	}
 	return c.Next()
 }
 
-// ---------------- Handler ----------------
+// ---------------- Handlers ----------------
 func register(c *fiber.Ctx) error {
 	var b struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
 	}
 	if err := c.BodyParser(&b); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": "ungültige Anfrage"})
+		return c.Status(400).JSON(fiber.Map{"error": "invalid request"})
 	}
 	u := strings.TrimSpace(b.Username)
 	if len(u) < 3 {
-		return c.Status(400).JSON(fiber.Map{"error": "Benutzername zu kurz (min. 3 Zeichen)"})
+		return c.Status(400).JSON(fiber.Map{"error": "username too short (min. 3 characters)"})
 	}
 	if len(b.Password) < 4 {
-		return c.Status(400).JSON(fiber.Map{"error": "Passwort zu kurz (min. 4 Zeichen)"})
+		return c.Status(400).JSON(fiber.Map{"error": "password too short (min. 4 characters)"})
 	}
 
 	var exists int
 	_ = pool.QueryRow(c.UserContext(), "SELECT 1 FROM users WHERE username=$1", u).Scan(&exists)
 	if exists == 1 {
-		return c.Status(409).JSON(fiber.Map{"error": "Benutzername bereits vergeben"})
+		return c.Status(409).JSON(fiber.Map{"error": "username already taken"})
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(b.Password), bcrypt.DefaultCost)
@@ -178,7 +177,7 @@ func register(c *fiber.Ctx) error {
 		u, string(hash)); err != nil {
 		return fiber.ErrInternalServerError
 	}
-	return c.Status(201).JSON(fiber.Map{"message": "Registriert – warte auf Freigabe durch den Admin."})
+	return c.Status(201).JSON(fiber.Map{"message": "registered - waiting for the admin to approve the account"})
 }
 
 func login(c *fiber.Ctx) error {
@@ -187,7 +186,7 @@ func login(c *fiber.Ctx) error {
 		Password string `json:"password"`
 	}
 	if err := c.BodyParser(&b); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": "ungültige Anfrage"})
+		return c.Status(400).JSON(fiber.Map{"error": "invalid request"})
 	}
 	var id int
 	var hash, role, status string
@@ -195,16 +194,16 @@ func login(c *fiber.Ctx) error {
 		`SELECT id, password_hash, role, status FROM users WHERE username=$1`,
 		strings.TrimSpace(b.Username)).Scan(&id, &hash, &role, &status)
 	if err != nil {
-		return c.Status(401).JSON(fiber.Map{"error": "Falsche Zugangsdaten"})
+		return c.Status(401).JSON(fiber.Map{"error": "wrong credentials"})
 	}
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(b.Password)) != nil {
-		return c.Status(401).JSON(fiber.Map{"error": "Falsche Zugangsdaten"})
+		return c.Status(401).JSON(fiber.Map{"error": "wrong credentials"})
 	}
 	if status != "approved" {
 		if status == "pending" {
-			return c.Status(403).JSON(fiber.Map{"error": "Konto noch nicht vom Admin freigegeben"})
+			return c.Status(403).JSON(fiber.Map{"error": "account not approved by the admin yet"})
 		}
-		return c.Status(403).JSON(fiber.Map{"error": "Konto ist gesperrt"})
+		return c.Status(403).JSON(fiber.Map{"error": "account is blocked"})
 	}
 
 	token := newToken()
@@ -232,7 +231,7 @@ func me(c *fiber.Ctx) error {
 		u = userFromAPIToken(c)
 	}
 	if u == nil {
-		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Nicht angemeldet"})
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "not signed in"})
 	}
 	return c.JSON(u)
 }
@@ -261,13 +260,13 @@ func setUserStatus(status string) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		id, err := strconv.Atoi(c.Params("id"))
 		if err != nil {
-			return c.Status(400).JSON(fiber.Map{"error": "ungültige ID"})
+			return c.Status(400).JSON(fiber.Map{"error": "invalid id"})
 		}
 		if _, err := pool.Exec(c.UserContext(), "UPDATE users SET status=$1 WHERE id=$2", status, id); err != nil {
 			return fiber.ErrInternalServerError
 		}
 		if status != "approved" {
-			// abgelehnte/gesperrte Nutzer sofort ausloggen
+			// sign out rejected/blocked users right away
 			_, _ = pool.Exec(c.UserContext(), "DELETE FROM sessions WHERE user_id=$1", id)
 		}
 		return c.SendStatus(fiber.StatusNoContent)
@@ -277,13 +276,13 @@ func setUserStatus(status string) fiber.Handler {
 func setUserRole(c *fiber.Ctx) error {
 	id, err := strconv.Atoi(c.Params("id"))
 	if err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": "ungültige ID"})
+		return c.Status(400).JSON(fiber.Map{"error": "invalid id"})
 	}
 	var b struct {
 		Role string `json:"role"`
 	}
 	if err := c.BodyParser(&b); err != nil || (b.Role != "admin" && b.Role != "user") {
-		return c.Status(400).JSON(fiber.Map{"error": "role muss admin oder user sein"})
+		return c.Status(400).JSON(fiber.Map{"error": "role must be admin or user"})
 	}
 	if _, err := pool.Exec(c.UserContext(), "UPDATE users SET role=$1 WHERE id=$2", b.Role, id); err != nil {
 		return fiber.ErrInternalServerError
@@ -294,10 +293,10 @@ func setUserRole(c *fiber.Ctx) error {
 func deleteUser(c *fiber.Ctx) error {
 	id, err := strconv.Atoi(c.Params("id"))
 	if err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": "ungültige ID"})
+		return c.Status(400).JSON(fiber.Map{"error": "invalid id"})
 	}
 	if cur, _ := c.Locals("user").(*User); cur != nil && cur.ID == id {
-		return c.Status(400).JSON(fiber.Map{"error": "sich selbst kann man nicht löschen"})
+		return c.Status(400).JSON(fiber.Map{"error": "you cannot delete yourself"})
 	}
 	if _, err := pool.Exec(c.UserContext(), "DELETE FROM users WHERE id=$1", id); err != nil {
 		return fiber.ErrInternalServerError

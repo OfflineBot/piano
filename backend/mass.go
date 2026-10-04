@@ -1,18 +1,18 @@
 package main
 
-// Massenspeicher: viele Noten in einem Rutsch hochladen, unsortiert.
+// Bulk storage: upload many sheets at once, unsorted.
 //
-// Gedacht für Automatisierung – ganze Ordner/Sammlungen werden hochgeladen,
-// ohne sie vorher zu kategorisieren. Sortiert wird später in der App
-// ("Umsortieren" -> /api/pieces/bulk, /api/pieces/:id/move).
+// Meant for automation - whole folders get uploaded without categorising
+// them first. Sorting happens later in the app (/api/pieces/bulk,
+// /api/pieces/:id/move), and works in both directions.
 //
-// Zwei Wege, beide unter POST /api/mass/upload:
-//   multipart/form-data  – Feld "files" mehrfach (echte Datei-Uploads)
-//   application/json     – {"collection":"…","items":[{"title":…,"pdf_base64":…}]}
+// Two ways, both under POST /api/mass/upload:
+//   multipart/form-data  - field "files" repeated (real file uploads)
+//   application/json     - {"items":[{"title":…,"pdf_base64":…}]}
 //
-// Doppelte werden standardmäßig übersprungen (gleiche PDF-Bytes oder exakt
-// gleicher Titel in der ausgewählten Bibliothek) – "skip_existing=false"
-// schaltet das ab.
+// Duplicates are skipped by default (same PDF bytes, or the exact same title
+// already present in the selected library); "skip_existing=false" turns that
+// off. Nothing is ever overwritten.
 
 import (
 	"context"
@@ -27,7 +27,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 )
 
-// Ergebnis pro Datei – der Aufrufer sieht genau, was passiert ist.
+// Result per file - the caller sees exactly what happened.
 type uploadResult struct {
 	Filename string `json:"filename"`
 	Title    string `json:"title,omitempty"`
@@ -39,9 +39,9 @@ type uploadResult struct {
 
 var spaceRe = regexp.MustCompile(`\s+`)
 
-// Titel aus einem Dateinamen: Endung weg, Unterstriche zu Leerzeichen,
-// Mehrfach-Leerzeichen zusammenziehen. Bewusst keine Interpretation –
-// im Massenspeicher bleibt alles so, wie es hochgeladen wurde.
+// Title from a filename: drop the extension, underscores to spaces, collapse
+// repeated whitespace. Deliberately no interpretation - in bulk storage
+// everything stays the way it was uploaded.
 func titleFromFilename(name string) string {
 	base := filepath.Base(name)
 	stem := strings.TrimSuffix(base, filepath.Ext(base))
@@ -56,16 +56,16 @@ func normTitle(s string) string {
 		switch {
 		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
 			b.WriteRune(r)
-		case r > 127: // Umlaute, Kana, … unverändert mitnehmen
+		case r > 127: // umlauts, kana, … kept as they are
 			b.WriteRune(r)
 		}
 	}
 	return b.String()
 }
 
-// dupIndex ist eine Momentaufnahme des Bestands: identische PDF-Bytes (überall)
-// und Titel der ausgewählten Bibliothek. Einmal pro Upload geladen – damit
-// werden auch Duplikate *innerhalb* desselben Uploads erkannt.
+// dupIndex is a snapshot of what is already stored: identical PDF bytes
+// (anywhere) and the titles of the selected library. Loaded once per upload,
+// so duplicates *within* the same upload are caught too.
 type dupIndex struct {
 	sums   map[string]bool
 	titles map[string]bool
@@ -91,8 +91,7 @@ func loadDupIndex(ctx context.Context) (*dupIndex, error) {
 		return nil, err
 	}
 
-	rows, err = pool.Query(ctx,
-		"SELECT title FROM pieces WHERE storage = 'selected' AND NOT wish")
+	rows, err = pool.Query(ctx, "SELECT title FROM pieces WHERE storage = 'selected'")
 	if err != nil {
 		return nil, err
 	}
@@ -109,20 +108,20 @@ func loadDupIndex(ctx context.Context) (*dupIndex, error) {
 	return idx, rows.Err()
 }
 
-// Rein mechanische Duplikat-Prüfung: identische Bytes, oder exakt derselbe
-// Titel in der ausgewählten Bibliothek.
+// Purely mechanical duplicate check: identical bytes, or the exact same
+// title in the selected library.
 func (d *dupIndex) reason(title, sum string) string {
 	if sum != "" && d.sums[sum] {
-		return "identisches PDF ist bereits gespeichert"
+		return "an identical PDF is already stored"
 	}
 	if n := normTitle(title); n != "" && d.titles[n] {
-		return "Titel existiert schon in der ausgewählten Bibliothek"
+		return "that title already exists in the selected library"
 	}
 	return ""
 }
 
-// Neu angelegtes Stück im Index vermerken, damit der nächste Eintrag
-// desselben Uploads das Duplikat sieht.
+// Record a newly created piece in the index so the next entry of the same
+// upload sees the duplicate.
 func (d *dupIndex) add(title, sum, storage string) {
 	if sum != "" {
 		d.sums[sum] = true
@@ -151,7 +150,6 @@ type massItem struct {
 
 type massOptions struct {
 	Storage      string
-	Collection   string
 	Categories   []string
 	Tags         []string
 	SkipExisting bool
@@ -164,15 +162,11 @@ func massUpload(c *fiber.Ctx) error {
 	}
 	if len(items) == 0 {
 		return c.Status(400).JSON(fiber.Map{
-			"error": "keine Dateien übergeben (multipart-Feld \"files\" oder JSON \"items\")",
+			"error": "no files given (multipart field \"files\" or JSON \"items\")",
 		})
 	}
 
 	ctx := c.UserContext()
-	colID, err := resolveCollection(ctx, opt.Collection)
-	if err != nil {
-		return fiber.ErrInternalServerError
-	}
 	baseCats := normList(opt.Categories)
 	if err := ensureCategories(ctx, baseCats); err != nil {
 		return fiber.ErrInternalServerError
@@ -189,7 +183,7 @@ func massUpload(c *fiber.Ctx) error {
 	for _, it := range items {
 		res := uploadResult{Filename: it.Filename, Title: it.Title, Bytes: len(it.Data)}
 		if it.Title == "" {
-			res.Status, res.Reason = "error", "Titel fehlt"
+			res.Status, res.Reason = "error", "title is missing"
 			failed++
 			results = append(results, res)
 			continue
@@ -227,15 +221,15 @@ func massUpload(c *fiber.Ctx) error {
 		var id int
 		if err := pool.QueryRow(ctx,
 			`INSERT INTO pieces (title, categories, tags, source, youtube, composer, arranger,
-			                     difficulty, notes, storage, collection_id,
+			                     difficulty, notes, storage,
 			                     pdf_data, pdf_filename, pdf_mime, pdf_sha256, pdf_size)
-			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
+			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
 			it.Title, cats, tags, it.Source, it.Youtube, it.Composer, it.Arranger,
-			clampDifficulty(it.Difficulty), it.Notes, opt.Storage, colID,
+			clampDifficulty(it.Difficulty), it.Notes, opt.Storage,
 			nilIfEmptyBytes(it.Data), nilIfEmpty(it.Filename), nilIfEmpty(mime), sum, size,
 		).Scan(&id); err != nil {
 			log.Println("massUpload insert:", err)
-			res.Status, res.Reason = "error", "konnte nicht gespeichert werden"
+			res.Status, res.Reason = "error", "could not be stored"
 			failed++
 			results = append(results, res)
 			continue
@@ -251,13 +245,12 @@ func massUpload(c *fiber.Ctx) error {
 		status = 200
 	}
 	return c.Status(status).JSON(fiber.Map{
-		"storage":    opt.Storage,
-		"collection": opt.Collection,
-		"received":   len(items),
-		"created":    created,
-		"skipped":    skipped,
-		"failed":     failed,
-		"results":    results,
+		"storage":  opt.Storage,
+		"received": len(items),
+		"created":  created,
+		"skipped":  skipped,
+		"failed":   failed,
+		"results":  results,
 	})
 }
 
@@ -269,7 +262,6 @@ func nilIfEmptyBytes(b []byte) []byte {
 }
 
 type massJSON struct {
-	Collection   string   `json:"collection"`
 	Storage      string   `json:"storage"`
 	Categories   []string `json:"categories"`
 	Tags         []string `json:"tags"`
@@ -295,9 +287,8 @@ func collectMassItems(c *fiber.Ctx) ([]massItem, massOptions, error) {
 	if isJSONBody(c) {
 		var b massJSON
 		if err := c.BodyParser(&b); err != nil {
-			return nil, opt, fiber.NewError(400, "ungültiges JSON")
+			return nil, opt, fiber.NewError(400, "invalid JSON")
 		}
-		opt.Collection = strings.TrimSpace(b.Collection)
 		opt.Categories = b.Categories
 		opt.Tags = b.Tags
 		if b.SkipExisting != nil {
@@ -305,7 +296,7 @@ func collectMassItems(c *fiber.Ctx) ([]massItem, massOptions, error) {
 		}
 		if s := strings.TrimSpace(b.Storage); s != "" {
 			if !validStorage(s) {
-				return nil, opt, fiber.NewError(400, "storage muss selected oder mass sein")
+				return nil, opt, fiber.NewError(400, "storage must be selected or mass")
 			}
 			opt.Storage = s
 		}
@@ -327,15 +318,13 @@ func collectMassItems(c *fiber.Ctx) ([]massItem, massOptions, error) {
 				data, err := base64.StdEncoding.DecodeString(s)
 				if err != nil {
 					return nil, opt, fiber.NewError(400,
-						"pdf_base64 ist kein gültiges Base64 bei \""+it.Title+it.Filename+"\"")
+						"pdf_base64 is not valid base64 for \""+it.Title+it.Filename+"\"")
 				}
 				it.Data = data
 				it.Mime = "application/pdf"
 			}
-			if it.Title == "" {
-				if it.Filename != "" {
-					it.Title = titleFromFilename(it.Filename)
-				}
+			if it.Title == "" && it.Filename != "" {
+				it.Title = titleFromFilename(it.Filename)
 			}
 			if it.Filename == "" && it.Title != "" && len(it.Data) > 0 {
 				it.Filename = it.Title + ".pdf"
@@ -347,9 +336,8 @@ func collectMassItems(c *fiber.Ctx) ([]massItem, massOptions, error) {
 
 	form, err := c.MultipartForm()
 	if err != nil {
-		return nil, opt, fiber.NewError(400, "multipart/form-data oder application/json erwartet")
+		return nil, opt, fiber.NewError(400, "expected multipart/form-data or application/json")
 	}
-	opt.Collection = strings.TrimSpace(c.FormValue("collection"))
 	opt.Categories = normList(form.Value["categories"])
 	opt.Tags = normList(form.Value["tags"])
 	if v := strings.TrimSpace(c.FormValue("skip_existing")); v != "" {
@@ -357,12 +345,12 @@ func collectMassItems(c *fiber.Ctx) ([]massItem, massOptions, error) {
 	}
 	if s := strings.TrimSpace(c.FormValue("storage")); s != "" {
 		if !validStorage(s) {
-			return nil, opt, fiber.NewError(400, "storage muss selected oder mass sein")
+			return nil, opt, fiber.NewError(400, "storage must be selected or mass")
 		}
 		opt.Storage = s
 	}
 
-	// "files" ist der dokumentierte Name; "files[]"/"pdf" nehmen wir kulant mit.
+	// "files" is the documented name; "files[]"/"pdf" are accepted too.
 	headers := []*multipart.FileHeader{}
 	for _, key := range []string{"files", "files[]", "pdf", "pdfs"} {
 		headers = append(headers, form.File[key]...)

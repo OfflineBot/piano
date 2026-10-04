@@ -1,8 +1,8 @@
 /* ===================================================================
- *  Authentifizierung (Frontend)
- *   - Ohne Login darf man browsen, aber KEINE Noten öffnen/laden.
- *   - Login-Dialog wird bei Bedarf geöffnet (Button „Anmelden" oder 🔒).
- *   - Registrieren -> Admin muss freigeben -> dann Login möglich.
+ *  Authentication (frontend)
+ *   - Without a login you may browse, but NOT open or download sheets.
+ *   - The sign-in dialog opens on demand.
+ *   - Register -> the admin approves -> then signing in works.
  * =================================================================== */
 
 const authEl      = document.getElementById("auth");
@@ -45,7 +45,7 @@ function setMode(mode) {
   const login = mode === "login";
   tabLogin.classList.toggle("active", login);
   tabRegister.classList.toggle("active", !login);
-  authSubmit.textContent = login ? "Anmelden" : "Registrieren";
+  authSubmit.textContent = login ? "Sign in" : "Register";
   authPass.autocomplete = login ? "current-password" : "new-password";
   showMsg("", "");
 }
@@ -71,7 +71,7 @@ authClose.addEventListener("click", closeAuth);
 authEl.addEventListener("click", (e) => { if (e.target === authEl) closeAuth(); });
 window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !authEl.hidden) closeAuth(); });
 
-/* ---------- Header aktualisieren ---------- */
+/* ---------- Update the header ---------- */
 function setHeader(user) {
   if (user) {
     userArea.hidden = false;
@@ -85,7 +85,7 @@ function setHeader(user) {
   }
 }
 
-/* ---------- Login / Registrieren ---------- */
+/* ---------- Sign in / register ---------- */
 authForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const username = authUser.value.trim();
@@ -100,10 +100,10 @@ authForm.addEventListener("submit", async (e) => {
       body: JSON.stringify({ username, password }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) { showMsg(data.error || "Fehler", "err"); return; }
+    if (!res.ok) { showMsg(data.error || "Error", "err"); return; }
     if (authMode === "register") {
       setMode("login");
-      showMsg(data.message || "Registriert – warte auf Freigabe.", "ok");
+      showMsg(data.message || "Registered - waiting for approval.", "ok");
       authPass.value = "";
     } else {
       const user = { username, role: data.role };
@@ -112,7 +112,7 @@ authForm.addEventListener("submit", async (e) => {
       if (window.applyAuth) window.applyAuth(user);
     }
   } catch (err) {
-    showMsg("Netzwerkfehler", "err");
+    showMsg("Network error", "err");
   } finally {
     authSubmit.disabled = false;
   }
@@ -124,20 +124,20 @@ logoutBtn.addEventListener("click", async () => {
   if (window.applyAuth) window.applyAuth(null);
 });
 
-/* ---------- Admin-Dashboard ---------- */
+/* ---------- Admin dashboard ---------- */
 function timeAgo(iso) {
   const d = new Date(iso);
-  return isNaN(d) ? "" : d.toLocaleDateString("de-DE");
+  return isNaN(d) ? "" : d.toLocaleDateString("en-GB");
 }
 
 async function loadAdminUsers() {
-  adminUsers.innerHTML = "<p class='admin-loading'>Lädt…</p>";
+  adminUsers.innerHTML = "<p class='admin-loading'>Loading…</p>";
   try {
     const res = await fetch("/api/admin/users");
     if (!res.ok) throw new Error("HTTP " + res.status);
     renderAdminUsers(await res.json());
   } catch (err) {
-    adminUsers.innerHTML = "<p class='auth-msg err'>Konnte Benutzer nicht laden.</p>";
+    adminUsers.innerHTML = "<p class='auth-msg err'>Could not load users.</p>";
   }
 }
 
@@ -162,7 +162,7 @@ function mkBtn(label, cls, onClick) {
 
 function renderAdminUsers(users) {
   adminUsers.innerHTML = "";
-  if (!users.length) { adminUsers.innerHTML = "<p class='admin-loading'>Keine Benutzer.</p>"; return; }
+  if (!users.length) { adminUsers.innerHTML = "<p class='admin-loading'>No users.</p>"; return; }
   users.forEach((u) => {
     const row = document.createElement("div");
     row.className = "admin-row";
@@ -183,12 +183,12 @@ function renderAdminUsers(users) {
     acts.className = "admin-acts";
     if (u.status === "pending") {
       acts.append(
-        mkBtn("Freigeben", "btn-primary", adminAction(u.id, "approve")),
-        mkBtn("Ablehnen", "btn-ghost btn-danger", adminAction(u.id, "reject")),
+        mkBtn("Approve", "btn-primary", adminAction(u.id, "approve")),
+        mkBtn("Reject", "btn-ghost btn-danger", adminAction(u.id, "reject")),
       );
     } else if (u.status === "approved") {
       acts.append(
-        mkBtn(u.role === "admin" ? "Zu User" : "Zu Admin", "btn-ghost", async () => {
+        mkBtn(u.role === "admin" ? "Make user" : "Make admin", "btn-ghost", async () => {
           await fetch(`/api/admin/users/${u.id}/role`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -196,12 +196,12 @@ function renderAdminUsers(users) {
           });
           loadAdminUsers();
         }),
-        mkBtn("Löschen", "btn-ghost btn-danger", adminAction(u.id, "", "DELETE")),
+        mkBtn("Delete", "btn-ghost btn-danger", adminAction(u.id, "", "DELETE")),
       );
     } else {
       acts.append(
-        mkBtn("Freigeben", "btn-ghost", adminAction(u.id, "approve")),
-        mkBtn("Löschen", "btn-ghost btn-danger", adminAction(u.id, "", "DELETE")),
+        mkBtn("Approve", "btn-ghost", adminAction(u.id, "approve")),
+        mkBtn("Delete", "btn-ghost btn-danger", adminAction(u.id, "", "DELETE")),
       );
     }
     row.append(info, acts);
@@ -209,9 +209,9 @@ function renderAdminUsers(users) {
   });
 }
 
-/* ---------- API-Tokens ---------- */
-/* Tokens erlauben automatisierte Uploads ohne Login. Der Klartext ist nur
-   genau einmal sichtbar – danach liegt serverseitig nur noch der Hash. */
+/* ---------- API tokens ---------- */
+/* Tokens allow automated uploads without a login. The clear text is visible
+   exactly once - afterwards the server only holds its hash. */
 function setAdminTab(which) {
   const users = which === "users";
   adminTabUsers.classList.toggle("active", users);
@@ -224,20 +224,20 @@ adminTabUsers.addEventListener("click", () => setAdminTab("users"));
 adminTabTokens.addEventListener("click", () => setAdminTab("tokens"));
 
 async function loadTokens() {
-  adminTokens.innerHTML = "<p class='admin-loading'>Lädt…</p>";
+  adminTokens.innerHTML = "<p class='admin-loading'>Loading…</p>";
   try {
     const res = await fetch("/api/admin/tokens");
     if (!res.ok) throw new Error("HTTP " + res.status);
     renderTokens(await res.json());
   } catch (err) {
-    adminTokens.innerHTML = "<p class='auth-msg err'>Konnte Tokens nicht laden.</p>";
+    adminTokens.innerHTML = "<p class='auth-msg err'>Could not load tokens.</p>";
   }
 }
 
 function renderTokens(tokens) {
   adminTokens.innerHTML = "";
   if (!tokens.length) {
-    adminTokens.innerHTML = "<p class='admin-loading'>Noch keine Tokens.</p>";
+    adminTokens.innerHTML = "<p class='admin-loading'>No tokens yet.</p>";
     return;
   }
   tokens.forEach((t) => {
@@ -251,17 +251,17 @@ function renderTokens(tokens) {
     const meta = document.createElement("span");
     meta.className = "admin-meta";
     const used = t.last_used_at
-      ? "zuletzt genutzt " + timeAgo(t.last_used_at)
-      : "noch nie genutzt";
-    meta.innerHTML = "<span class='token-prefix'></span> · " + used +
-      " · angelegt " + timeAgo(t.created_at);
+      ? "last used " + timeAgo(t.last_used_at)
+      : "never used";
+    meta.innerHTML = "<span class='token-prefix'></span> \u00b7 " + used +
+      " \u00b7 created " + timeAgo(t.created_at);
     meta.querySelector(".token-prefix").textContent = t.prefix + "…";
     info.append(name, meta);
 
     const acts = document.createElement("div");
     acts.className = "admin-acts";
-    acts.appendChild(mkBtn("Widerrufen", "btn-ghost btn-danger", async () => {
-      if (!window.confirm("Token „" + t.name + "“ widerrufen? Skripte damit verlieren den Zugang.")) return;
+    acts.appendChild(mkBtn("Revoke", "btn-ghost btn-danger", async () => {
+      if (!window.confirm("Revoke token \u201c" + t.name + "\u201d? Scripts using it lose access.")) return;
       try {
         const res = await fetch("/api/admin/tokens/" + t.id, { method: "DELETE" });
         if (!res.ok && res.status !== 204) throw new Error("HTTP " + res.status);
@@ -285,18 +285,18 @@ tokenAdd.addEventListener("click", async () => {
     const data = await res.json();
     tokenFresh.innerHTML = "";
     const head = document.createElement("strong");
-    head.textContent = "Neues Token „" + data.name + "“";
+    head.textContent = "New token \u201c" + data.name + "\u201d";
     const val = document.createElement("div");
     val.className = "token-value";
     val.textContent = data.token;
     const note = document.createElement("p");
     note.className = "token-note";
-    note.textContent = data.hint || "Wird nur einmal angezeigt.";
-    const copy = mkBtn("Kopieren", "btn-ghost", async () => {
+    note.textContent = data.hint || "Shown only once.";
+    const copy = mkBtn("Copy", "btn-ghost", async () => {
       try {
         await navigator.clipboard.writeText(data.token);
-        copy.textContent = "Kopiert ✓";
-      } catch (_) { copy.textContent = "Bitte manuell markieren"; }
+        copy.textContent = "Copied";
+      } catch (_) { copy.textContent = "Please select it manually"; }
     });
     tokenFresh.append(head, val, note, copy);
     tokenFresh.hidden = false;
@@ -324,7 +324,7 @@ adminClose.addEventListener("click", closeAdmin);
 adminModal.addEventListener("click", (e) => { if (e.target === adminModal) closeAdmin(); });
 window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !adminModal.hidden) closeAdmin(); });
 
-/* ---------- Beim Laden: bin ich angemeldet? ---------- */
+/* ---------- On load: am I signed in? ---------- */
 async function checkAuth() {
   let user = null;
   try {

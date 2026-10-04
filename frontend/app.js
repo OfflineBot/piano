@@ -1,46 +1,54 @@
 /* ===================================================================
- *  App-Logik: zwei Speicher-Ebenen, Suche, Filter, Umsortieren.
+ *  App logic: one card design for every view, search, category filter,
+ *  multi-select and re-sorting between the two storage tiers.
  *
- *  Ebenen:
- *   - "Ausgewählt" (storage=selected): handverlesene Bibliothek, Kachel-Ansicht.
- *   - "Massenspeicher" (storage=mass): unsortierte Sammlungen, kompakte Liste
- *     mit Mehrfachauswahl und Sammel-Aktionen zum Umsortieren.
+ *  Tiers (interchangeable, a sheet can be moved either way):
+ *   - "Selected"     (storage=selected) - the curated library
+ *   - "Bulk storage" (storage=mass)     - unsorted collections
  *
- *  Auth-Modell:
- *   - Ohne Login darf man BROWSEN (Titel, Metadaten, Links).
- *   - Die Noten selbst (PDF ansehen, Download, Piano Mode) gibt es NUR angemeldet.
- *   - Hinzufügen/Bearbeiten/Umsortieren/Archiv ebenfalls nur angemeldet.
+ *  Views: all | selected | mass | archive. They all render the same cards
+ *  and share the same bulk actions, so moving things around works the same
+ *  way everywhere.
+ *
+ *  Auth model:
+ *   - Without a login you may BROWSE (titles, metadata, links).
+ *   - The sheets themselves (view PDF, download, piano mode) need a login.
+ *   - Adding/editing/moving/archiving needs a login too.
  * =================================================================== */
 
 const grid        = document.getElementById("grid");
-const massList    = document.getElementById("masslist");
-const massRows    = document.getElementById("mass-rows");
-const massAll     = document.getElementById("mass-select-all");
 const filtersEl   = document.getElementById("filters");
-const collectionsEl = document.getElementById("collections");
-const collectionsSection = document.getElementById("collections-section");
-const collectionReset = document.getElementById("collection-reset");
 const searchEl    = document.getElementById("search");
 const countEl     = document.getElementById("count");
 const emptyEl     = document.getElementById("empty");
 const filterReset = document.getElementById("filter-reset");
-const viewSelectedBtn = document.getElementById("view-selected");
-const viewMassBtn = document.getElementById("view-mass");
-const viewArchiveBtn = document.getElementById("view-archive");
-const viewWishesBtn = document.getElementById("view-wishes");
-const wishBadge   = document.getElementById("wish-badge");
-const massBadge   = document.getElementById("mass-badge");
-const selectedBadge = document.getElementById("selected-badge");
 const toastEl     = document.getElementById("toast");
 
-const bulkbar     = document.getElementById("bulkbar");
-const bulkCount   = document.getElementById("bulk-count");
-const bulkPromote = document.getElementById("bulk-promote");
-const bulkDemote  = document.getElementById("bulk-demote");
-const bulkCat     = document.getElementById("bulk-cat");
-const bulkCollection = document.getElementById("bulk-collection");
-const bulkArchive = document.getElementById("bulk-archive");
-const bulkClear   = document.getElementById("bulk-clear");
+const selectAllWrap = document.getElementById("select-all-wrap");
+const selectAllBox  = document.getElementById("select-all");
+
+const VIEW_BTNS = {
+  all:      document.getElementById("view-all"),
+  selected: document.getElementById("view-selected"),
+  mass:     document.getElementById("view-mass"),
+  archive:  document.getElementById("view-archive"),
+};
+const BADGES = {
+  all:      document.getElementById("all-badge"),
+  selected: document.getElementById("selected-badge"),
+  mass:     document.getElementById("mass-badge"),
+  archive:  document.getElementById("archive-badge"),
+};
+
+const bulkbar      = document.getElementById("bulkbar");
+const bulkCount    = document.getElementById("bulk-count");
+const bulkToSel    = document.getElementById("bulk-to-selected");
+const bulkToMass   = document.getElementById("bulk-to-mass");
+const bulkCat      = document.getElementById("bulk-cat");
+const bulkCatRem   = document.getElementById("bulk-cat-remove");
+const bulkRestore  = document.getElementById("bulk-restore");
+const bulkArchive  = document.getElementById("bulk-archive");
+const bulkClear    = document.getElementById("bulk-clear");
 
 const viewer     = document.getElementById("viewer");
 const vFrame     = document.getElementById("viewer-frame");
@@ -50,7 +58,7 @@ const vSource    = document.getElementById("viewer-source");
 const vClose     = document.getElementById("viewer-close");
 const vPiano     = document.getElementById("viewer-piano");
 
-/* Add/Edit-Modal */
+/* Add/edit modal */
 const addBtn        = document.getElementById("add-btn");
 const addModal      = document.getElementById("add-modal");
 const addForm       = document.getElementById("add-form");
@@ -60,7 +68,6 @@ const addYoutubeEl  = document.getElementById("add-youtube");
 const addComposerEl = document.getElementById("add-composer");
 const addArrangerEl = document.getElementById("add-arranger");
 const addDifficultyEl = document.getElementById("add-difficulty");
-const addCollectionEl = document.getElementById("add-collection");
 const addTagsEl     = document.getElementById("add-tags");
 const addNotesEl    = document.getElementById("add-notes");
 const addFileEl     = document.getElementById("add-file");
@@ -75,18 +82,14 @@ const newcatColor   = document.getElementById("newcat-color");
 const newcatAdd     = document.getElementById("newcat-add");
 const addPdfCurrent = document.getElementById("add-pdf-current");
 const removePdfChk  = document.getElementById("add-remove-pdf");
-const newcatRow     = document.querySelector(".newcat");
-const storageField  = document.getElementById("add-storage-field");
-const storageBtns   = Array.from(document.querySelectorAll(".seg-btn[data-storage]"));
-const collectionOptions = document.getElementById("collection-options");
+const storageBtns   = Array.from(document.querySelectorAll("#add-form .seg-btn[data-storage]"));
 
-/* Massen-Upload-Modal */
+/* Bulk upload modal */
 const massBtn      = document.getElementById("mass-btn");
 const massModal    = document.getElementById("mass-modal");
 const massForm     = document.getElementById("mass-form");
 const massFiles    = document.getElementById("mass-files");
 const massFilesInfo = document.getElementById("mass-files-info");
-const massCollection = document.getElementById("mass-collection");
 const massCategories = document.getElementById("mass-categories");
 const massSkip     = document.getElementById("mass-skip");
 const massProgress = document.getElementById("mass-progress");
@@ -97,6 +100,7 @@ const massError    = document.getElementById("mass-error");
 const massSubmit   = document.getElementById("mass-submit");
 const massClose    = document.getElementById("mass-close");
 const massCancel   = document.getElementById("mass-cancel");
+const massSegBtns  = Array.from(document.querySelectorAll(".mass-seg-btn"));
 
 /* Detail */
 const detailModal   = document.getElementById("detail-modal");
@@ -107,19 +111,18 @@ const detailActions = document.getElementById("detail-actions");
 const detailTools   = document.getElementById("detail-tools");
 const detailClose   = document.getElementById("detail-close");
 
+const TIER_LABEL = { selected: "Selected", mass: "Bulk storage" };
+
 let activeFilters = new Set();
-let activeCollection = null;   // id der gefilterten Sammlung
 let query = "";
 let PIECES = [];
-let COLLECTIONS = [];
-let selection = new Set();     // markierte ids im Massenspeicher
-let view = "selected";         // "selected" | "mass" | "wishes" | "archive"
-let currentUser = null;        // wird von auth.js gesetzt
+let selection = new Set();
+let view = "selected";     // all | selected | mass | archive
+let currentUser = null;    // set by auth.js
 
 function isAuthed() { return !!currentUser; }
-function isListView() { return view === "mass"; }
 
-/* Kleiner Hinweis-Toast unten */
+/* Small hint toast at the bottom */
 let toastTimer = null;
 function showToast(msg) {
   toastEl.textContent = msg;
@@ -128,7 +131,6 @@ function showToast(msg) {
   toastTimer = setTimeout(() => toastEl.classList.remove("show"), 4000);
 }
 
-/* Besitzt das Stück ein PDF? */
 function hasPdf(piece) { return !!(piece.pdf && piece.pdf.trim()); }
 
 function catColor(cat) {
@@ -142,14 +144,18 @@ function formatBytes(n) {
   return (n / 1024 / 1024).toFixed(1) + " MB";
 }
 
-const DIFFICULTY_LABEL = ["", "sehr leicht", "leicht", "mittel", "schwer", "sehr schwer"];
+/* "1 sheet" vs "3 sheets" - used in every toast that reports a count. */
+function plural(n, one, many) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+const DIFFICULTY_LABEL = ["", "very easy", "easy", "medium", "hard", "very hard"];
 function difficultyText(d) {
-  if (!d) return "";
-  return "★".repeat(d) + "☆".repeat(5 - d) + " · " + DIFFICULTY_LABEL[d];
+  return d ? `${d} of 5 - ${DIFFICULTY_LABEL[d]}` : "";
 }
 
 /* ===================================================================
- *  Daten laden
+ *  Loading data
  * =================================================================== */
 async function loadCategories() {
   try {
@@ -160,21 +166,8 @@ async function loadCategories() {
     CATEGORY_COLORS = {};
     data.forEach((c) => { CATEGORY_COLORS[c.name] = c.color || DEFAULT_COLOR; });
   } catch (err) {
-    console.error("Kategorien konnten nicht geladen werden:", err);
+    console.error("could not load categories:", err);
   }
-}
-
-async function loadCollections() {
-  try {
-    const res = await fetch("/api/collections");
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    COLLECTIONS = await res.json();
-  } catch (err) {
-    console.error("Sammlungen konnten nicht geladen werden:", err);
-    COLLECTIONS = [];
-  }
-  buildCollections();
-  fillCollectionOptions();
 }
 
 function mapPiece(p) {
@@ -190,8 +183,6 @@ function mapPiece(p) {
     difficulty: p.difficulty || 0,
     notes:      p.notes || "",
     storage:    p.storage || "selected",
-    collection: p.collection || "",
-    collectionId: p.collection_id || null,
     pdfSize:    p.pdf_size || 0,
     pdfName:    p.pdf_filename || "",
     pdf:        p.has_pdf ? `/api/pieces/${p.id}/pdf` : "",
@@ -199,19 +190,9 @@ function mapPiece(p) {
 }
 
 function piecesUrl() {
-  const params = new URLSearchParams();
-  if (view === "mass") {
-    params.set("storage", "mass");
-    if (activeCollection) params.set("collection", String(activeCollection));
-    return "/api/pieces?" + params;
-  }
-  if (view === "selected") {
-    params.set("storage", "selected");
-    return "/api/pieces?" + params;
-  }
-  // Wünsche & Archiv zeigen beide Ebenen
-  params.set("storage", "all");
-  return (view === "archive" ? "/api/archive?" : "/api/wishes?") + params;
+  if (view === "archive") return "/api/archive?storage=all";
+  if (view === "all") return "/api/pieces?storage=all";
+  return "/api/pieces?storage=" + view;
 }
 
 async function loadPieces() {
@@ -220,10 +201,10 @@ async function loadPieces() {
     if (!res.ok) throw new Error("HTTP " + res.status);
     PIECES = (await res.json()).map(mapPiece);
   } catch (err) {
-    console.error("Noten konnten nicht geladen werden:", err);
+    console.error("could not load sheets:", err);
     PIECES = [];
   }
-  // Markierungen, die nicht mehr sichtbar sind, fallen weg
+  // Drop selections that are no longer on screen
   const visible = new Set(PIECES.map((p) => p.id));
   selection.forEach((id) => { if (!visible.has(id)) selection.delete(id); });
   render();
@@ -234,18 +215,21 @@ async function loadStats() {
     const res = await fetch("/api/stats");
     if (!res.ok) return;
     const s = await res.json();
-    setBadge(selectedBadge, s.selected);
-    setBadge(massBadge, s.mass);
+    setBadge(BADGES.all, s.total);
+    setBadge(BADGES.selected, s.selected);
+    setBadge(BADGES.mass, s.mass);
+    setBadge(BADGES.archive, s.archived);
   } catch (_) {}
 }
 
 function setBadge(el, n) {
+  if (!el) return;
   el.textContent = n;
   el.hidden = !n;
 }
 
 /* ===================================================================
- *  Seitenleiste: Kategorien & Sammlungen
+ *  Sidebar: category filter
  * =================================================================== */
 const catItems = new Map();
 
@@ -272,8 +256,12 @@ function buildFilters() {
     btn.className = "side-item cat-item";
     btn.style.setProperty("--c", catColor(cat));
     btn.setAttribute("aria-pressed", "false");
-    btn.innerHTML = `<span class="cat-dot"></span><span class="cat-name"></span>`;
-    btn.querySelector(".cat-name").textContent = cat;
+    const dot = document.createElement("span");
+    dot.className = "cat-dot";
+    const name = document.createElement("span");
+    name.className = "cat-name";
+    name.textContent = cat;
+    btn.append(dot, name);
     btn.addEventListener("click", () => toggleCat(cat));
     setItemState(btn, activeFilters.has(cat));
     catItems.set(cat, btn);
@@ -283,71 +271,22 @@ function buildFilters() {
   fillBulkCategories();
 }
 
-function buildCollections() {
-  collectionsEl.innerHTML = "";
-  const withPieces = COLLECTIONS.filter((c) => c.pieces > 0);
-  collectionsSection.hidden = withPieces.length === 0;
-  withPieces.forEach((col) => {
-    const li = document.createElement("li");
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "side-item";
-    btn.setAttribute("aria-pressed", activeCollection === col.id ? "true" : "false");
-    btn.classList.toggle("active", activeCollection === col.id);
-    const name = document.createElement("span");
-    name.className = "cat-name";
-    name.textContent = col.name;
-    const badge = document.createElement("span");
-    badge.className = "side-badge";
-    badge.textContent = col.pieces;
-    btn.append(name, badge);
-    btn.addEventListener("click", () => {
-      activeCollection = activeCollection === col.id ? null : col.id;
-      collectionReset.hidden = !activeCollection;
-      if (activeCollection && view !== "mass") { setView("mass"); return; }
-      buildCollections();
-      loadPieces();
-    });
-    li.appendChild(btn);
-    collectionsEl.appendChild(li);
-  });
-  collectionReset.hidden = !activeCollection;
-}
-
-collectionReset.addEventListener("click", () => {
-  activeCollection = null;
-  buildCollections();
-  loadPieces();
-});
-
-function fillCollectionOptions() {
-  collectionOptions.innerHTML = "";
-  COLLECTIONS.forEach((c) => {
-    const o = document.createElement("option");
-    o.value = c.name;
-    collectionOptions.appendChild(o);
-  });
-  bulkCollection.innerHTML = '<option value="">Sammlung zuweisen…</option>';
-  COLLECTIONS.forEach((c) => {
-    const o = document.createElement("option");
-    o.value = c.name;
-    o.textContent = c.name;
-    bulkCollection.appendChild(o);
-  });
-  const none = document.createElement("option");
-  none.value = "__none__";
-  none.textContent = "– keine Sammlung –";
-  bulkCollection.appendChild(none);
-}
-
 function fillBulkCategories() {
-  bulkCat.innerHTML = '<option value="">Kategorie zuweisen…</option>';
-  CATEGORIES.forEach((c) => {
-    const o = document.createElement("option");
-    o.value = c;
-    o.textContent = c;
-    bulkCat.appendChild(o);
-  });
+  const fill = (sel, placeholder) => {
+    sel.innerHTML = "";
+    const first = document.createElement("option");
+    first.value = "";
+    first.textContent = placeholder;
+    sel.appendChild(first);
+    CATEGORIES.forEach((c) => {
+      const o = document.createElement("option");
+      o.value = c;
+      o.textContent = c;
+      sel.appendChild(o);
+    });
+  };
+  fill(bulkCat, "Add category…");
+  fill(bulkCatRem, "Remove category…");
 }
 
 function resetFilters() {
@@ -358,41 +297,37 @@ function resetFilters() {
 }
 filterReset.addEventListener("click", resetFilters);
 
-/* Ansicht wechseln */
+/* Switching views */
 function setView(mode) {
-  if ((mode === "archive" || mode === "wishes") && !isAuthed()) mode = "selected";
+  if (mode === "archive" && !isAuthed()) mode = "selected";
   view = mode;
   selection.clear();
-  if (mode !== "mass") activeCollection = null;
-  viewSelectedBtn.classList.toggle("active", view === "selected");
-  viewMassBtn.classList.toggle("active", view === "mass");
-  viewWishesBtn.classList.toggle("active", view === "wishes");
-  viewArchiveBtn.classList.toggle("active", view === "archive");
-  buildCollections();
+  Object.entries(VIEW_BTNS).forEach(([k, btn]) => {
+    btn.classList.toggle("active", k === view);
+  });
   loadPieces();
 }
-viewSelectedBtn.addEventListener("click", () => setView("selected"));
-viewMassBtn.addEventListener("click", () => setView("mass"));
-viewWishesBtn.addEventListener("click", () => setView("wishes"));
-viewArchiveBtn.addEventListener("click", () => setView("archive"));
+Object.entries(VIEW_BTNS).forEach(([mode, btn]) => {
+  btn.addEventListener("click", () => setView(mode));
+});
 
 /* ===================================================================
- *  Suche + Filtern + Sortieren
+ *  Search + filter + sort
  * =================================================================== */
 function matchScore(piece, q) {
   if (!q) return 0;
-  const t = (piece.title + " " + piece.arranger + " " + piece.composer).toLowerCase();
+  const haystack = (piece.title + " " + piece.arranger + " " + piece.composer).toLowerCase();
   q = q.toLowerCase().trim();
   const title = piece.title.toLowerCase();
   if (title === q) return 1000;
   if (title.startsWith(q)) return 500 - title.length;
-  const idx = t.indexOf(q);
+  const idx = haystack.indexOf(q);
   if (idx !== -1) return 300 - idx;
   const initials = title.split(/\s+/).map((w) => w[0]).join("");
   if (initials.startsWith(q)) return 200;
   let pos = 0;
   for (const ch of q) {
-    pos = t.indexOf(ch, pos);
+    pos = haystack.indexOf(ch, pos);
     if (pos === -1) return -1;
     pos++;
   }
@@ -411,51 +346,67 @@ function getVisiblePieces() {
   if (query) {
     filtered.sort((a, b) => b._score - a._score || a.title.localeCompare(b.title));
   } else {
-    filtered.sort((a, b) => a.title.localeCompare(b.title, "de"));
+    filtered.sort((a, b) => a.title.localeCompare(b.title, "en"));
   }
   return filtered;
 }
 
 /* ===================================================================
- *  Icon-Buttons
+ *  Buttons
  * =================================================================== */
-function iconBtn(cls, html, title, onClick) {
+function textBtn(cls, label, title, onClick) {
   const b = document.createElement("button");
   b.type = "button";
   b.className = cls;
-  b.innerHTML = html;
-  b.title = title;
-  b.setAttribute("aria-label", title);
+  b.textContent = label;
+  b.title = title || label;
   b.addEventListener("click", (e) => { e.stopPropagation(); onClick(); });
   return b;
 }
 
-const YT_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>';
-const PLAY_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>';
-
 function openPiano(piece) { if (window.PianoMode) window.PianoMode.open(piece); }
 
 /* ===================================================================
- *  Kachel (Ausgewählt / Wünsche / Archiv)
+ *  The card - identical in every view
  * =================================================================== */
 function makeCard(piece) {
   const owned = hasPdf(piece);
 
-  const card = document.createElement("div");
-  card.className = "card" + (owned ? "" : " dim");
+  const card = document.createElement("article");
+  card.className = "card" + (owned ? "" : " dim") +
+    (selection.has(piece.id) ? " picked" : "");
   card.tabIndex = 0;
   card.setAttribute("role", "button");
+
+  // Multi-select: available in every view once signed in
+  if (isAuthed()) {
+    const pick = document.createElement("label");
+    pick.className = "card-pick";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = selection.has(piece.id);
+    box.setAttribute("aria-label", `Select "${piece.title}"`);
+    box.addEventListener("click", (e) => e.stopPropagation());
+    box.addEventListener("change", () => {
+      box.checked ? selection.add(piece.id) : selection.delete(piece.id);
+      card.classList.toggle("picked", box.checked);
+      updateBulkbar();
+      syncSelectAll();
+    });
+    pick.appendChild(box);
+    card.appendChild(pick);
+  }
 
   const body = document.createElement("div");
   body.className = "card-body";
 
-  const title = document.createElement("div");
+  const title = document.createElement("h3");
   title.className = "card-title";
   title.textContent = piece.title;
   body.appendChild(title);
 
-  if (piece.arranger || piece.composer) {
-    const by = document.createElement("div");
+  if (piece.composer || piece.arranger) {
+    const by = document.createElement("p");
     by.className = "card-by";
     by.textContent = [piece.composer, piece.arranger].filter(Boolean).join(" · ");
     body.appendChild(by);
@@ -470,30 +421,34 @@ function makeCard(piece) {
     tag.style.setProperty("--c", catColor(c));
     tags.appendChild(tag);
   });
-  if (piece.storage === "mass") {
-    const tag = document.createElement("span");
-    tag.className = "tag tag-mass";
-    tag.textContent = "📦 Massenspeicher";
-    tags.appendChild(tag);
+  // Show the tier wherever both are mixed together
+  if (view === "all" || view === "archive") {
+    const tier = document.createElement("span");
+    tier.className = "tag tag-tier";
+    tier.textContent = TIER_LABEL[piece.storage] || piece.storage;
+    tags.appendChild(tier);
   }
   body.appendChild(tags);
+  card.appendChild(body);
 
   const actions = document.createElement("div");
   actions.className = "card-actions";
-
-  if (view === "wishes" && isAuthed()) {
-    actions.appendChild(iconBtn("act-btn approve-btn", "✓", "Bestätigen", () => approveWishClient(piece)));
-    actions.appendChild(iconBtn("act-btn reject-btn", "✕", "Ablehnen", () => rejectWishClient(piece)));
-  } else if (view === "archive" && isAuthed()) {
-    actions.appendChild(iconBtn("act-btn restore-btn", "↩", "Wiederherstellen", () => restorePieceClient(piece)));
+  if (view === "archive" && isAuthed()) {
+    actions.appendChild(textBtn("act-btn", "Restore", "Restore from the archive",
+      () => restorePieceClient(piece)));
   } else if (owned && isAuthed()) {
-    actions.appendChild(iconBtn("act-btn play-btn", PLAY_ICON, "Piano Mode", () => openPiano(piece)));
+    actions.appendChild(textBtn("act-btn act-play", "Play", "Piano mode",
+      () => openPiano(piece)));
   } else if (owned && !isAuthed()) {
-    actions.appendChild(iconBtn("act-btn lock-btn", "🔒", "Zum Ansehen anmelden", () => window.openAuth && window.openAuth()));
+    actions.appendChild(textBtn("act-btn", "Sign in", "Sign in to view the sheet",
+      () => window.openAuth && window.openAuth()));
+  } else {
+    const note = document.createElement("span");
+    note.className = "card-note";
+    note.textContent = "no PDF";
+    actions.appendChild(note);
   }
-
-  card.append(body);
-  if (actions.children.length) card.append(actions);
+  card.appendChild(actions);
 
   const activate = () => openDetail(piece);
   card.addEventListener("click", activate);
@@ -503,114 +458,55 @@ function makeCard(piece) {
   return card;
 }
 
-/* ===================================================================
- *  Massenspeicher-Zeile (kompakt, mehrfach markierbar)
- * =================================================================== */
-function makeMassRow(piece) {
-  const row = document.createElement("div");
-  row.className = "mass-row" + (hasPdf(piece) ? "" : " dim");
-
-  const check = document.createElement("label");
-  check.className = "mass-check";
-  const box = document.createElement("input");
-  box.type = "checkbox";
-  box.checked = selection.has(piece.id);
-  box.setAttribute("aria-label", "„" + piece.title + "“ markieren");
-  box.disabled = !isAuthed();
-  box.addEventListener("change", () => {
-    box.checked ? selection.add(piece.id) : selection.delete(piece.id);
-    row.classList.toggle("picked", box.checked);
-    updateBulkbar();
-  });
-  check.appendChild(box);
-  row.classList.toggle("picked", box.checked);
-
-  const title = document.createElement("button");
-  title.type = "button";
-  title.className = "mass-title";
-  title.textContent = piece.title;
-  title.addEventListener("click", () => openDetail(piece));
-
-  const arranger = document.createElement("span");
-  arranger.className = "mass-col-meta";
-  arranger.textContent = piece.arranger || piece.composer || "–";
-
-  const col = document.createElement("span");
-  col.className = "mass-col-meta";
-  col.textContent = piece.collection || "–";
-
-  const size = document.createElement("span");
-  size.className = "mass-col-size";
-  size.textContent = hasPdf(piece) ? formatBytes(piece.pdfSize) : "kein PDF";
-
-  const acts = document.createElement("span");
-  acts.className = "mass-col-acts";
-  if (isAuthed()) {
-    acts.appendChild(iconBtn("card-tool", "★", "Nach Ausgewählt verschieben",
-      () => movePieces([piece.id], "selected")));
-    if (hasPdf(piece)) {
-      acts.appendChild(iconBtn("card-tool", "▶", "Piano Mode", () => openPiano(piece)));
-    }
-    acts.appendChild(iconBtn("card-tool", "✎", "Bearbeiten", () => openModal(piece)));
-  } else if (hasPdf(piece)) {
-    acts.appendChild(iconBtn("card-tool", "🔒", "Zum Ansehen anmelden",
-      () => window.openAuth && window.openAuth()));
-  }
-
-  row.append(check, title, arranger, col, size, acts);
-  return row;
-}
-
 function render() {
   const pieces = getVisiblePieces();
-  const list = isListView();
 
-  grid.hidden = list;
-  massList.hidden = !list;
-
-  if (list) {
-    massRows.innerHTML = "";
-    pieces.forEach((p) => massRows.appendChild(makeMassRow(p)));
-    massAll.checked = pieces.length > 0 && pieces.every((p) => selection.has(p.id));
-    massAll.disabled = !isAuthed() || pieces.length === 0;
-  } else {
-    grid.innerHTML = "";
-    pieces.forEach((p) => grid.appendChild(makeCard(p)));
-  }
+  grid.innerHTML = "";
+  pieces.forEach((p) => grid.appendChild(makeCard(p)));
 
   emptyEl.hidden = pieces.length > 0;
   emptyEl.textContent =
-    view === "archive" ? "Archiv ist leer." :
-    view === "wishes"  ? "Keine offenen Wünsche." :
-    view === "mass"    ? "Massenspeicher ist leer – lade mit „Massen-Upload“ eine Sammlung hoch." :
-                         "Keine Noten gefunden.";
+    view === "archive" ? "The archive is empty." :
+    view === "mass"    ? "Bulk storage is empty - use “Bulk upload” to add a collection." :
+                         "No sheets found.";
 
-  const label =
-    view === "archive" ? "im Archiv" :
-    view === "wishes"  ? "Wünsche" :
-    view === "mass"    ? "im Massenspeicher" : "ausgewählt";
-  countEl.textContent =
-    pieces.length === PIECES.length
-      ? `${pieces.length} ${label}`
-      : `${pieces.length} von ${PIECES.length} ${label}`;
+  const noun = plural(pieces.length, "sheet", "sheets");
+  const where =
+    view === "archive"  ? " in the archive" :
+    view === "mass"     ? " in bulk storage" :
+    view === "selected" ? " in Selected" : "";
+  countEl.textContent = pieces.length === PIECES.length
+    ? noun + where
+    : `${pieces.length} of ${PIECES.length} sheets${where}`;
 
+  selectAllWrap.hidden = !isAuthed() || pieces.length === 0;
+  syncSelectAll();
   updateBulkbar();
 }
 
-massAll.addEventListener("change", () => {
+function syncSelectAll() {
   const pieces = getVisiblePieces();
-  if (massAll.checked) pieces.forEach((p) => selection.add(p.id));
+  selectAllBox.checked = pieces.length > 0 && pieces.every((p) => selection.has(p.id));
+}
+
+selectAllBox.addEventListener("change", () => {
+  const pieces = getVisiblePieces();
+  if (selectAllBox.checked) pieces.forEach((p) => selection.add(p.id));
   else pieces.forEach((p) => selection.delete(p.id));
   render();
 });
 
 /* ===================================================================
- *  Umsortieren: Sammel-Aktionen
+ *  Re-sorting: bulk actions, both directions, in every view
  * =================================================================== */
 function updateBulkbar() {
-  const on = isListView() && isAuthed() && selection.size > 0;
+  const on = isAuthed() && selection.size > 0;
   bulkbar.hidden = !on;
-  if (on) bulkCount.textContent = selection.size + " markiert";
+  if (!on) return;
+  bulkCount.textContent = plural(selection.size, "sheet", "sheets") + " selected";
+  // In the archive, restoring is what you want; elsewhere, archiving.
+  bulkRestore.hidden = view !== "archive";
+  bulkArchive.hidden = view === "archive";
 }
 
 bulkClear.addEventListener("click", () => { selection.clear(); render(); });
@@ -627,43 +523,42 @@ async function bulkUpdate(body, successMsg) {
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
     selection.clear();
-    await loadCollections();
+    await loadCategories();
+    buildFilters();
     await loadPieces();
     loadStats();
-    showToast(successMsg.replace("{n}", data.updated));
+    showToast(successMsg.replace("{n}", plural(data.updated, "sheet", "sheets")));
   } catch (err) {
     console.error(err);
-    showToast("Umsortieren fehlgeschlagen.");
+    showToast("Re-sorting failed.");
   }
 }
 
-bulkPromote.addEventListener("click", () =>
-  bulkUpdate({ storage: "selected" }, "{n} Stücke nach „Ausgewählt“ verschoben."));
-bulkDemote.addEventListener("click", () =>
-  bulkUpdate({ storage: "mass" }, "{n} Stücke in den Massenspeicher verschoben."));
+bulkToSel.addEventListener("click", () =>
+  bulkUpdate({ storage: "selected" }, "Moved {n} to Selected."));
+bulkToMass.addEventListener("click", () =>
+  bulkUpdate({ storage: "mass" }, "Moved {n} to Bulk storage."));
+bulkRestore.addEventListener("click", () =>
+  bulkUpdate({ archived: false }, "Restored {n}."));
 bulkArchive.addEventListener("click", () => {
-  if (!window.confirm(selection.size + " Stücke ins Archiv verschieben?")) return;
-  bulkUpdate({ archived: true }, "{n} Stücke ins Archiv verschoben.");
+  if (!window.confirm(`Move ${plural(selection.size, "sheet", "sheets")} to the archive?`)) return;
+  bulkUpdate({ archived: true }, "Moved {n} to the archive.");
 });
 bulkCat.addEventListener("change", () => {
   const cat = bulkCat.value;
   bulkCat.value = "";
-  if (cat) bulkUpdate({ add_categories: [cat] }, "{n} Stücke: Kategorie „" + cat + "“ ergänzt.");
+  if (cat) bulkUpdate({ add_categories: [cat] }, `Added category “${cat}” to {n}.`);
 });
-bulkCollection.addEventListener("change", () => {
-  const name = bulkCollection.value;
-  bulkCollection.value = "";
-  if (!name) return;
-  const target = name === "__none__" ? "" : name;
-  bulkUpdate({ collection: target },
-    target ? "{n} Stücke der Sammlung „" + target + "“ zugeordnet."
-           : "{n} Stücke aus der Sammlung entfernt.");
+bulkCatRem.addEventListener("change", () => {
+  const cat = bulkCatRem.value;
+  bulkCatRem.value = "";
+  if (cat) bulkUpdate({ remove_categories: [cat] }, `Removed category “${cat}” from {n}.`);
 });
 
-/* Einzelnes Stück zwischen den Ebenen verschieben */
-async function movePieces(ids, storage) {
+/* Move a single sheet to the other tier */
+async function movePiece(piece, storage) {
   try {
-    const res = await fetch(`/api/pieces/${ids[0]}/move`, {
+    const res = await fetch(`/api/pieces/${piece.id}/move`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ storage }),
@@ -671,35 +566,31 @@ async function movePieces(ids, storage) {
     if (!res.ok) throw new Error("HTTP " + res.status);
     await loadPieces();
     loadStats();
-    showToast(storage === "selected"
-      ? "Nach „Ausgewählt“ verschoben."
-      : "In den Massenspeicher verschoben.");
+    showToast("Moved to " + TIER_LABEL[storage] + ".");
     return true;
   } catch (err) {
     console.error(err);
-    showToast("Verschieben fehlgeschlagen.");
+    showToast("Moving failed.");
     return false;
   }
 }
 
 /* ===================================================================
- *  Detail-Ansicht (große Karte)
+ *  Detail view
  * =================================================================== */
-let detailPiece = null;
-
-function pill(cls, html, onClick) {
+function pill(cls, label, onClick) {
   const b = document.createElement("button");
   b.type = "button";
   b.className = "pill " + cls;
-  b.innerHTML = html;
+  b.textContent = label;
   b.addEventListener("click", onClick);
   return b;
 }
-function pillLink(cls, html, href, download) {
+function pillLink(cls, label, href, download) {
   const a = document.createElement("a");
   a.className = "pill " + cls;
   a.href = href;
-  a.innerHTML = html;
+  a.textContent = label;
   if (download) { a.setAttribute("download", ""); }
   else { a.target = "_blank"; a.rel = "noopener"; }
   return a;
@@ -715,7 +606,6 @@ function metaRow(label, value) {
 }
 
 function openDetail(piece) {
-  detailPiece = piece;
   const owned = hasPdf(piece);
   detailTitle.textContent = piece.title;
 
@@ -735,56 +625,48 @@ function openDetail(piece) {
   });
 
   detailMeta.innerHTML = "";
-  metaRow("Speicher", piece.storage === "mass" ? "📦 Massenspeicher" : "★ Ausgewählt");
-  metaRow("Sammlung", piece.collection);
-  metaRow("Komponist", piece.composer);
-  metaRow("Arrangeur", piece.arranger);
-  metaRow("Schwierigkeit", difficultyText(piece.difficulty));
-  metaRow("Datei", owned ? (piece.pdfName || "PDF") + " · " + formatBytes(piece.pdfSize) : "");
-  metaRow("Notizen", piece.notes);
+  metaRow("Storage", TIER_LABEL[piece.storage] || piece.storage);
+  metaRow("Composer", piece.composer);
+  metaRow("Arranger", piece.arranger);
+  metaRow("Difficulty", difficultyText(piece.difficulty));
+  metaRow("File", owned ? (piece.pdfName || "PDF") + " · " + formatBytes(piece.pdfSize) : "");
+  metaRow("Notes", piece.notes);
 
   detailActions.innerHTML = "";
   if (owned && isAuthed()) {
-    detailActions.appendChild(pill("play-pill", `${PLAY_ICON}<span>Piano Mode</span>`,
+    detailActions.appendChild(pill("play-pill", "Piano mode",
       () => { closeDetail(); openPiano(piece); }));
-    detailActions.appendChild(pill("ghost-pill", "👁 <span>Vorschau</span>",
+    detailActions.appendChild(pill("ghost-pill", "Preview",
       () => { closeDetail(); openViewer(piece); }));
-    detailActions.appendChild(pillLink("ghost-pill", "⬇ <span>Download</span>", piece.pdf + "?dl=1", true));
+    detailActions.appendChild(pillLink("ghost-pill", "Download", piece.pdf + "?dl=1", true));
   } else if (owned && !isAuthed()) {
     const note = document.createElement("p");
     note.className = "detail-lock";
-    note.textContent = "🔒 Zum Ansehen & Herunterladen der Noten bitte anmelden.";
+    note.textContent = "Please sign in to view and download the sheet.";
     detailActions.appendChild(note);
-    detailActions.appendChild(pill("play-pill", "Anmelden", () => { closeDetail(); window.openAuth && window.openAuth(); }));
+    detailActions.appendChild(pill("play-pill", "Sign in",
+      () => { closeDetail(); window.openAuth && window.openAuth(); }));
   }
   if (piece.youtube) {
-    detailActions.appendChild(pillLink("yt-pill", `${YT_ICON}<span>YouTube</span>`, piece.youtube));
+    detailActions.appendChild(pillLink("yt-pill", "YouTube", piece.youtube));
   }
   if (piece.source) {
-    detailActions.appendChild(pillLink("ghost-pill", "↗ <span>Originalnoten</span>", piece.source));
+    detailActions.appendChild(pillLink("ghost-pill", "Original sheet", piece.source));
   }
 
   detailTools.innerHTML = "";
   if (isAuthed()) {
-    if (view === "wishes") {
-      detailTools.appendChild(iconBtn("pill approve-pill", "✓ Bestätigen", "Bestätigen",
-        () => approveWishClient(piece).then((ok) => { if (ok) closeDetail(); })));
-      detailTools.appendChild(iconBtn("pill reject-pill", "✕ Ablehnen", "Ablehnen",
-        () => rejectWishClient(piece).then((ok) => { if (ok) closeDetail(); })));
-    } else if (view === "archive") {
-      detailTools.appendChild(iconBtn("card-tool", "↩", "Wiederherstellen",
+    if (view === "archive") {
+      detailTools.appendChild(pill("ghost-pill", "Restore",
         () => restorePieceClient(piece).then((ok) => { if (ok) closeDetail(); })));
     } else {
-      // Umsortieren zwischen den Ebenen – in beide Richtungen
-      const toMass = piece.storage === "selected";
-      detailTools.appendChild(iconBtn("pill ghost-pill",
-        toMass ? "📦 In den Massenspeicher" : "★ Nach Ausgewählt",
-        "Speicher wechseln",
-        () => movePieces([piece.id], toMass ? "mass" : "selected")
-          .then((ok) => { if (ok) closeDetail(); })));
-      detailTools.appendChild(iconBtn("card-tool", "✎", "Bearbeiten",
+      // Moving works in both directions, from any view
+      const target = piece.storage === "selected" ? "mass" : "selected";
+      detailTools.appendChild(pill("ghost-pill", "Move to " + TIER_LABEL[target],
+        () => movePiece(piece, target).then((ok) => { if (ok) closeDetail(); })));
+      detailTools.appendChild(pill("ghost-pill", "Edit",
         () => { closeDetail(); openModal(piece); }));
-      detailTools.appendChild(iconBtn("card-tool card-tool-del", "🗑", "Ins Archiv",
+      detailTools.appendChild(pill("danger-pill", "Archive",
         () => archivePieceClient(piece).then((ok) => { if (ok) closeDetail(); })));
     }
   }
@@ -796,7 +678,6 @@ function openDetail(piece) {
 function closeDetail() {
   detailModal.hidden = true;
   document.body.style.overflow = "";
-  detailPiece = null;
 }
 detailClose.addEventListener("click", closeDetail);
 detailModal.addEventListener("click", (e) => { if (e.target === detailModal) closeDetail(); });
@@ -805,7 +686,7 @@ window.addEventListener("keydown", (e) => {
 });
 
 /* ===================================================================
- *  Hinzufügen / Bearbeiten / Archivieren / Wiederherstellen
+ *  Add / edit / archive / restore
  * =================================================================== */
 let editingId = null;
 let selectedCats = new Set();
@@ -825,8 +706,7 @@ function buildModalCats() {
     chip.className = "chip";
     chip.textContent = cat;
     chip.style.setProperty("--c", catColor(cat));
-    const on = selectedCats.has(cat);
-    chip.classList.toggle("active", on);
+    chip.classList.toggle("active", selectedCats.has(cat));
     chip.addEventListener("click", () => {
       selectedCats.has(cat) ? selectedCats.delete(cat) : selectedCats.add(cat);
       chip.classList.toggle("active", selectedCats.has(cat));
@@ -837,26 +717,21 @@ function buildModalCats() {
 
 function openModal(piece) {
   editingId = piece ? piece.id : null;
-  const wishMode = !isAuthed();
-  modalTitleEl.textContent = piece ? "Noten bearbeiten" : (wishMode ? "Wunsch äußern" : "Noten hinzufügen");
-  addSubmit.textContent = piece ? "Aktualisieren" : (wishMode ? "Wunsch senden" : "Speichern");
-  newcatRow.hidden = wishMode;             // neue Kategorien nur für Angemeldete
-  storageField.hidden = wishMode;          // Wünsche landen immer in der Bibliothek
+  modalTitleEl.textContent = piece ? "Edit sheet" : "Add sheet";
+  addSubmit.textContent = piece ? "Update" : "Save";
   addTitleEl.value = piece ? piece.title : "";
   addSourceEl.value = piece ? piece.source : "";
   addYoutubeEl.value = piece ? piece.youtube : "";
   addComposerEl.value = piece ? piece.composer : "";
   addArrangerEl.value = piece ? piece.arranger : "";
   addDifficultyEl.value = String(piece ? piece.difficulty : 0);
-  addCollectionEl.value = piece ? piece.collection : "";
   addTagsEl.value = piece ? piece.tags.join(", ") : "";
   addNotesEl.value = piece ? piece.notes : "";
   addFileEl.value = "";
   setFormStorage(piece ? piece.storage : (view === "mass" ? "mass" : "selected"));
   selectedCats = new Set(piece ? piece.categories : []);
   buildModalCats();
-  const owned = !!(piece && piece.pdf);
-  addPdfCurrent.hidden = !owned;
+  addPdfCurrent.hidden = !(piece && piece.pdf);
   removePdfChk.checked = false;
   addError.hidden = true;
   addModal.hidden = false;
@@ -886,14 +761,14 @@ async function addNewCategory() {
     buildModalCats();
     newcatName.value = "";
   } catch (err) {
-    showModalError("Kategorie konnte nicht angelegt werden.");
+    showModalError("Could not create the category.");
   }
 }
 
 async function submitModal(e) {
   e.preventDefault();
   const title = addTitleEl.value.trim();
-  if (!title) { showModalError("Bitte einen Titel angeben."); return; }
+  if (!title) { showModalError("Please enter a title."); return; }
   const fd = new FormData();
   fd.append("title", title);
   fd.append("source", addSourceEl.value.trim());
@@ -902,40 +777,31 @@ async function submitModal(e) {
   fd.append("arranger", addArrangerEl.value.trim());
   fd.append("difficulty", addDifficultyEl.value);
   fd.append("notes", addNotesEl.value.trim());
-  fd.append("collection", addCollectionEl.value.trim());
   fd.append("storage", formStorage);
   fd.append("tags", addTagsEl.value.trim());
-  // Immer mitschicken – auch leer, damit "alle Kategorien entfernt" ankommt.
+  // Always sent, even empty, so "all categories removed" comes through.
   fd.append("categories", Array.from(selectedCats).join(","));
   if (addFileEl.files[0]) fd.append("pdf", addFileEl.files[0]);
   if (editingId && removePdfChk.checked) fd.append("remove_pdf", "1");
   addSubmit.disabled = true;
   try {
-    if (!isAuthed()) {
-      const res = await fetch("/api/wishes", { method: "POST", body: fd });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      closeModal();
-      showToast("Danke! Dein Wunsch wurde eingereicht und muss noch bestätigt werden.");
-      return;
-    }
     const url = editingId ? `/api/pieces/${editingId}` : "/api/pieces";
     const res = await fetch(url, { method: editingId ? "PUT" : "POST", body: fd });
     if (!res.ok) throw new Error("HTTP " + res.status);
     closeModal();
     await loadCategories();
     buildFilters();
-    await loadCollections();
     await loadPieces();
     loadStats();
   } catch (err) {
-    showModalError("Speichern fehlgeschlagen. Bitte erneut versuchen.");
+    showModalError("Saving failed. Please try again.");
   } finally {
     addSubmit.disabled = false;
   }
 }
 
 async function archivePieceClient(piece) {
-  if (!window.confirm(`„${piece.title}" ins Archiv verschieben?`)) return false;
+  if (!window.confirm(`Move “${piece.title}” to the archive?`)) return false;
   try {
     const res = await fetch(`/api/pieces/${piece.id}`, { method: "DELETE" });
     if (!res.ok && res.status !== 204) throw new Error("HTTP " + res.status);
@@ -955,42 +821,11 @@ async function restorePieceClient(piece) {
   } catch (err) { console.error(err); return false; }
 }
 
-async function approveWishClient(piece) {
-  try {
-    const res = await fetch(`/api/wishes/${piece.id}/approve`, { method: "POST" });
-    if (!res.ok && res.status !== 204) throw new Error("HTTP " + res.status);
-    await loadPieces();
-    updateWishBadge();
-    loadStats();
-    showToast(`„${piece.title}" wurde übernommen.`);
-    return true;
-  } catch (err) { console.error(err); return false; }
-}
-
-async function rejectWishClient(piece) {
-  if (!window.confirm(`Wunsch „${piece.title}" ablehnen?`)) return false;
-  try {
-    const res = await fetch(`/api/wishes/${piece.id}/reject`, { method: "POST" });
-    if (!res.ok && res.status !== 204) throw new Error("HTTP " + res.status);
-    await loadPieces();
-    updateWishBadge();
-    loadStats();
-    return true;
-  } catch (err) { console.error(err); return false; }
-}
-
-async function updateWishBadge() {
-  if (!isAuthed()) { wishBadge.hidden = true; return; }
-  try {
-    const res = await fetch("/api/wishes?storage=all");
-    if (!res.ok) return;
-    const wishes = await res.json();
-    setBadge(wishBadge, wishes.length);
-  } catch (_) {}
-}
-
 function setupModal() {
-  addBtn.addEventListener("click", () => openModal(null));
+  addBtn.addEventListener("click", () => {
+    if (!isAuthed()) { window.openAuth && window.openAuth(); return; }
+    openModal(null);
+  });
   addClose.addEventListener("click", closeModal);
   addCancel.addEventListener("click", closeModal);
   addForm.addEventListener("submit", submitModal);
@@ -1005,13 +840,21 @@ function setupModal() {
 }
 
 /* ===================================================================
- *  Massen-Upload: viele PDFs, in Häppchen, mit Fortschritt
+ *  Bulk upload: many PDFs, in batches, with progress
  * =================================================================== */
 const MASS_CHUNK = 10;
+let massStorage = "mass";
+
+function setMassStorage(s) {
+  massStorage = s === "selected" ? "selected" : "mass";
+  massSegBtns.forEach((b) => b.classList.toggle("active", b.dataset.storage === massStorage));
+}
+massSegBtns.forEach((b) => b.addEventListener("click", () => setMassStorage(b.dataset.storage)));
 
 function openMassModal() {
   massForm.reset();
   massSkip.checked = true;
+  setMassStorage("mass");
   massFilesInfo.textContent = "";
   massProgress.hidden = true;
   massReport.hidden = true;
@@ -1029,13 +872,13 @@ function closeMassModal() {
 massFiles.addEventListener("change", () => {
   const n = massFiles.files.length;
   const bytes = Array.from(massFiles.files).reduce((a, f) => a + f.size, 0);
-  massFilesInfo.textContent = n ? `${n} Dateien · ${formatBytes(bytes)}` : "";
+  massFilesInfo.textContent = n ? `${n} files · ${formatBytes(bytes)}` : "";
 });
 
 massForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const files = Array.from(massFiles.files);
-  if (!files.length) { massError.textContent = "Bitte PDFs auswählen."; massError.hidden = false; return; }
+  if (!files.length) { massError.textContent = "Please choose some PDFs."; massError.hidden = false; return; }
 
   massError.hidden = true;
   massReport.hidden = true;
@@ -1043,7 +886,6 @@ massForm.addEventListener("submit", async (e) => {
   massProgress.hidden = false;
   massSubmit.disabled = true;
 
-  const collection = massCollection.value.trim();
   const cats = massCategories.value.trim();
   const totals = { created: 0, skipped: 0, failed: 0 };
   const details = [];
@@ -1052,12 +894,12 @@ massForm.addEventListener("submit", async (e) => {
     const chunk = files.slice(i, i + MASS_CHUNK);
     const fd = new FormData();
     chunk.forEach((f) => fd.append("files", f));
-    if (collection) fd.append("collection", collection);
     if (cats) fd.append("categories", cats);
+    fd.append("storage", massStorage);
     fd.append("skip_existing", massSkip.checked ? "1" : "0");
 
     const done = Math.min(i + chunk.length, files.length);
-    massProgressText.textContent = `${done} von ${files.length} Dateien…`;
+    massProgressText.textContent = `${done} of ${files.length} files…`;
     massBarFill.style.width = Math.round((done / files.length) * 100) + "%";
 
     try {
@@ -1072,37 +914,34 @@ massForm.addEventListener("submit", async (e) => {
       console.error(err);
       totals.failed += chunk.length;
       chunk.forEach((f) => details.push({
-        filename: f.name, status: "error", reason: "Upload fehlgeschlagen",
+        filename: f.name, status: "error", reason: "upload failed",
       }));
     }
   }
 
-  massProgressText.textContent = `Fertig: ${totals.created} neu, ${totals.skipped} übersprungen, ${totals.failed} Fehler.`;
+  massProgressText.textContent =
+    `Done: ${totals.created} new, ${totals.skipped} skipped, ${totals.failed} failed.`;
   renderMassReport(details);
   massSubmit.disabled = false;
 
-  await loadCollections();
   await loadPieces();
   loadStats();
-  if (totals.created > 0 && view !== "mass") setView("mass");
-  showToast(`Massen-Upload: ${totals.created} neu, ${totals.skipped} übersprungen.`);
+  if (totals.created > 0 && view !== massStorage) setView(massStorage);
+  showToast(`Bulk upload: ${totals.created} new, ${totals.skipped} skipped.`);
 });
 
 function renderMassReport(details) {
   massReport.innerHTML = "";
   const notCreated = details.filter((r) => r.status !== "created");
-  if (!notCreated.length) {
-    massReport.hidden = true;
-    return;
-  }
+  if (!notCreated.length) { massReport.hidden = true; return; }
   const head = document.createElement("p");
   head.className = "field-hint";
-  head.textContent = `${notCreated.length} Dateien wurden nicht übernommen:`;
+  head.textContent = plural(notCreated.length, "file was", "files were") + " not taken over:";
   massReport.appendChild(head);
   notCreated.forEach((r) => {
     const line = document.createElement("div");
     line.className = "mass-report-line " + (r.status === "error" ? "err" : "");
-    line.textContent = (r.filename || r.title || "?") + " – " + (r.reason || r.status);
+    line.textContent = (r.filename || r.title || "?") + " - " + (r.reason || r.status);
     massReport.appendChild(line);
   });
   massReport.hidden = false;
@@ -1117,7 +956,7 @@ window.addEventListener("keydown", (e) => {
 });
 
 /* ===================================================================
- *  Viewer / Vorschau
+ *  Viewer / preview
  * =================================================================== */
 let viewerOpen = false;
 let currentPiece = null;
@@ -1153,35 +992,30 @@ vPiano.addEventListener("click", () => { if (currentPiece) openPiano(currentPiec
 window.addEventListener("popstate", () => { if (viewerOpen) closeViewer(true); });
 window.addEventListener("keydown", (e) => { if (e.key === "Escape" && viewerOpen) closeViewer(false); });
 
-/* ---------- Suche ---------- */
+/* ---------- Search ---------- */
 searchEl.addEventListener("input", () => { query = searchEl.value; render(); });
 
 /* ===================================================================
- *  Auth-Zustand (wird von auth.js aufgerufen)
+ *  Auth state (called by auth.js)
  * =================================================================== */
 function applyAuth(user) {
   currentUser = user || null;
-  addBtn.hidden = false;
-  addBtn.innerHTML = currentUser
-    ? '<span aria-hidden="true">＋</span> Hinzufügen'
-    : '<span aria-hidden="true">＋</span> Wunsch äußern';
+  addBtn.hidden = !currentUser;
   massBtn.hidden = !currentUser;
-  viewArchiveBtn.hidden = !currentUser;
-  viewWishesBtn.hidden = !currentUser;
-  updateWishBadge();
-  if (!currentUser && (view === "archive" || view === "wishes")) { setView("selected"); return; }
+  VIEW_BTNS.archive.hidden = !currentUser;
+  if (!currentUser && view === "archive") { setView("selected"); return; }
+  if (!currentUser) selection.clear();
   render();
 }
 window.applyAuth = applyAuth;
 
 /* ===================================================================
- *  Start – öffentliche Daten laden (auch ohne Login sichtbar)
+ *  Start - load the public data (visible without a login too)
  * =================================================================== */
 async function boot() {
   setupModal();
   await loadCategories();
   buildFilters();
-  await loadCollections();
   await loadPieces();
   loadStats();
 }

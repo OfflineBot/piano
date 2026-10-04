@@ -1,11 +1,11 @@
 /* =====================================================================
- *  Frontend-Konfiguration.
- *  Kategorien & Farben kommen jetzt aus der Datenbank (/api/categories)
- *  und werden zur Laufzeit befüllt – hier stehen nur die Fallbacks.
+ *  Frontend configuration.
+ *  Categories and their colours come from the database (/api/categories)
+ *  and are filled in at runtime - only the fallbacks live here.
  * ===================================================================== */
 
-const DEFAULT_COLOR = "#6ea8fe"; // Fallback-Farbe für Kategorien ohne eigene Farbe
+const DEFAULT_COLOR = "#6ea8fe"; // fallback colour for categories without one
 
-/* Werden in app.js aus /api/categories befüllt (deshalb "let"): */
+/* Filled from /api/categories in app.js (hence "let"): */
 let CATEGORIES = [];
 let CATEGORY_COLORS = {};

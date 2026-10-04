@@ -1,185 +1,161 @@
-# 🎹 Piano Noten – Fullstack
+# Piano Sheets
 
-Geteilte Noten-Bibliothek: **jeder mit Zugriff auf die Seite kann Noten ansehen
-und hinzufügen/bearbeiten**. Alles (Metadaten *und* die PDF-Dateien) liegt in
-einer PostgreSQL-Datenbank – nichts mehr in git.
+A shared sheet-music library: everyone with access to the site can browse it,
+and anyone signed in can add and edit sheets. Everything — metadata *and* the
+PDF bytes — lives in a PostgreSQL database; nothing is kept in git.
 
 ## Stack
 
-- **Frontend:** statisches HTML/CSS/JS (Dark Mode), PDF-Vorschau + „Piano Mode"
-  (Vollbild, Tippen rechts/links = Seite vor/zurück, via PDF.js).
-- **Backend:** Go + [Fiber](https://gofiber.io/) (REST-API).
-- **Datenbank:** PostgreSQL (Metadaten + PDF-Bytes).
+- **Frontend:** static HTML/CSS/JS (dark mode), PDF preview and "piano mode"
+  (full screen, tap right/left to turn the page, via PDF.js).
+- **Backend:** Go + [Fiber](https://gofiber.io/) (REST API).
+- **Database:** PostgreSQL (metadata + PDF bytes).
 - **Deployment:** Docker Compose (`web` + `db`).
 
-## Starten
+## Running it
 
 ```bash
 docker compose up --build
 ```
 
-Danach im Browser: <http://localhost:8567>
-(im Netzwerk: `http://<PC-IP>:8567` – so kommen Tablet & Co. dran).
+Then open <http://localhost:8567> (on the network: `http://<host-ip>:8567`, so
+tablets can reach it too).
 
-Beim **ersten** Start werden die PDFs aus `seed-pdfs/` zusammen mit ein paar
-Beispiel-Einträgen in die DB eingespielt. Danach lebt alles in der DB
-(Volume `pgdata`) und `seed-pdfs/` wird nicht mehr gebraucht.
+## The two storage tiers
 
-## Anmeldung & Benutzer
+| Tier             | `storage`  | what it is for                                  |
+|------------------|------------|-------------------------------------------------|
+| **Selected**     | `selected` | the hand-picked, curated library                 |
+| **Bulk storage** | `mass`     | unsorted collections, filled automatically       |
 
-- **Ohne Login sieht man nichts** – die API ist geschützt, die Oberfläche bleibt
-  hinter dem Login-Screen.
-- **Registrieren ist offen**, neue Konten sind aber zunächst *pending* und müssen
-  vom **Admin freigegeben** werden (Button „🛡 Admin" → Benutzer freigeben/ablehnen,
-  zu Admin machen, löschen).
-- **Admin-Zugang** kommt aus `.env` (`cp .env.example .env`):
+The tiers are interchangeable and **look exactly the same** — same cards, same
+actions. Only where a sheet lives differs, and that can be changed at any time:
+
+- Tick the checkbox on any card (in any view) and the bulk bar appears with
+  **Move to Selected** and **Move to Bulk storage**, both always available.
+- The same bar adds or removes a category across the selection, or archives it.
+- A single sheet switches tier from its detail view, in either direction.
+- **All sheets** shows both tiers mixed, with a small tier label on each card —
+  that is the easiest place to re-sort things.
+
+### Bulk upload
+
+The **Bulk upload** button (when signed in) takes any number of PDFs at once.
+Titles come from the filenames, the upload runs in batches of 10 with a
+progress bar and a report of what was skipped. You choose the target tier;
+bulk storage is the default.
+
+**Duplicates are skipped** — detected either by identical PDF bytes (SHA-256)
+or by a title that already exists in Selected. Nothing is ever overwritten.
+
+## Metadata per sheet
+
+Title, categories, tags, YouTube link, original-sheet link, composer,
+arranger, difficulty (0–5), notes, storage tier — plus `pdf_size`,
+`pdf_sha256`, `created_at` and `updated_at` filled in automatically.
+
+## Accounts
+
+- **Without a login you can browse** titles and metadata, but the PDFs
+  themselves stay locked.
+- **Registration is open**, but new accounts start out *pending* and must be
+  approved by an admin (**Admin** → approve/reject, promote, delete).
+- The **admin account** comes from `.env` (`cp .env.example .env`):
   - `ADMIN_USERNAME` / `ADMIN_PASSWORD`
-  - `ADMIN_PASSWORD` wird bei **jedem Start** übernommen (praktischer Passwort-Reset).
-  - ⚠️ Standard ist `admin`/`admin` – **vor dem öffentlichen Hosten unbedingt ändern.**
+  - `ADMIN_PASSWORD` is applied on **every** start, which doubles as a
+    password reset.
+  - Note: the default is `admin`/`admin` — **change it before hosting publicly.**
 
-## Features
+## API tokens (automation)
 
-- **Have it / Don't have it** wird automatisch erkannt: PDF vorhanden → „Have it".
-- **Karte anklicken** → große Detail-Ansicht mit Status, Kategorien,
-  YouTube-Link, Originalnoten-Link, Download, Vorschau und Piano Mode.
-- **Hinzufügen / Bearbeiten** über Formular: Titel, Kategorien, YouTube-Link,
-  Originalnoten-Link, PDF-Upload. PDF nachträglich hinzufügen → wird automatisch
-  „Have it"; PDF entfernen → wieder „Don't have it".
-- **Kategorien sind frei erweiterbar**: im Formular eine neue Kategorie samt
-  Farbe anlegen. Suche, Filter (Kategorie & Besitz) und Sortierung inklusive.
+**Admin** → tab **API tokens** → create one. The clear text is shown **exactly
+once**; only its SHA-256 hash is stored. Send it as
+`Authorization: Bearer piano_…` or `X-API-Key: piano_…` and it replaces the
+session cookie everywhere.
 
-## Hosten unter piano.offlinebot.xyz (Cloudflare Tunnel)
+The **full upload guide for AI agents** sits in the HTML source of the start
+page inside `<section id="ai-upload-guide" hidden>`. It is never rendered on
+the page, but anyone reading the source — including an agent that fetches the
+page — will find it. Check a token with:
 
-Es wird **kein eigener Tunnel-Container** mitgeliefert – der vorhandene
-`cloudflared` (Tunnel „home-server") wird einfach mitbenutzt. In
-**Cloudflare Zero Trust → Networks → Tunnels → home-server → Public Hostnames**
-eine neue Route anlegen:
-
-- **Subdomain:** `piano` · **Domain:** `offlinebot.xyz`
-- **Service:** `HTTP` → Origin siehe unten
-
-Da `cloudflared` in einem eigenen Container läuft, zeigt `localhost` dort auf den
-Container selbst – nicht auf den Host. Deshalb eine der beiden Varianten:
-
-- **Einfach:** Host-IP verwenden → `http://<host-lan-ip>:8567`
-- **Sauber:** beide Container ins selbe Docker-Netz hängen und
-  `http://web:3000` nutzen (interner Compose-Name, der lokale Port 8567 ist dann
-  egal).
-
-DNS (CNAME) und HTTPS legt Cloudflare beim Speichern automatisch an –
-kein Portforwarding im Router nötig.
-
-## Zwei Speicher-Ebenen
-
-| Ebene | `storage` | gedacht für |
-|-------|-----------|-------------|
-| **★ Ausgewählt** | `selected` | handverlesene Bibliothek, vollständig gepflegt |
-| **📦 Massenspeicher** | `mass` | unsortierte Sammlungen, automatisiert befüllt |
-
-- **Ausgewählt** ist die Kachel-Ansicht wie bisher.
-- **Massenspeicher** ist eine kompakte Liste mit Mehrfachauswahl. Darüber wird
-  **umsortiert**: markieren → „★ Nach Ausgewählt", Kategorie zuweisen, einer
-  **Sammlung** zuordnen oder ins Archiv. Einzelne Stücke wechseln die Ebene
-  auch über die Detail-Ansicht – in beide Richtungen.
-- **Sammlungen** bündeln, was zusammen hochgeladen wurde (z.B. ein Drive-Ordner),
-  damit man es später gemeinsam umsortieren kann. Eine Sammlung zu löschen
-  löscht **keine** Noten – die Stücke bleiben, nur die Zuordnung fällt weg.
-
-### Massen-Upload
-
-Button „⇪ Massen-Upload" (angemeldet): beliebig viele PDFs auf einmal. Titel
-kommen aus den Dateinamen, hochgeladen wird in Häppchen à 10 mit Fortschritt
-und einem Bericht, was übersprungen wurde.
-
-**Doppelte werden übersprungen** – erkannt an identischen PDF-Bytes (SHA-256)
-oder an einem Titel, der in „Ausgewählt" schon existiert.
-
-## Erweiterte Metadaten pro Stück
-
-Zusätzlich zu Titel, Kategorien, YouTube- und Originalnoten-Link:
-`composer`, `arranger`, `difficulty` (0–5), `notes`, `tags[]`, `collection`,
-`storage` sowie automatisch `pdf_size`, `pdf_sha256`, `created_at`, `updated_at`.
-
-## API-Tokens (Automatisierung)
-
-„🛡 Admin" → Tab „API-Tokens" → Token anlegen. Der Klartext erscheint **genau
-einmal**; gespeichert wird nur sein SHA-256-Hash. Mitgeschickt wird er als
-`Authorization: Bearer piano_…` oder `X-API-Key: piano_…` und ersetzt damit
-überall das Session-Cookie.
-
-Die **vollständige Upload-Anleitung für KI-Agenten** steckt im HTML-Quelltext
-der Startseite in `<section id="ai-upload-guide" hidden>` – sie wird auf der
-Seite nicht angezeigt, ist aber für jeden da, der den Quelltext liest.
-Prüfen: `curl -H "Authorization: Bearer $TOKEN" https://…/api/whoami`
+```bash
+curl -H "Authorization: Bearer $TOKEN" https://…/api/whoami
+```
 
 ## API
 
-| Methode | Pfad                      | Zweck                                      |
-|--------:|---------------------------|--------------------------------------------|
-| GET     | `/api/pieces`             | Übersicht; `?storage=selected\|mass\|all`, `?collection=`, `?q=`, `?limit=`, `?offset=` |
-| GET     | `/api/pieces/:id`         | einzelnes Stück mit allen Metadaten        |
-| GET     | `/api/pieces/:id/pdf`     | PDF ausliefern (`?dl=1` = Download)        |
-| POST    | `/api/pieces`             | Stück anlegen (JSON mit `pdf_base64` oder multipart) |
-| PUT     | `/api/pieces/:id`         | bearbeiten; JSON = Teil-Update, multipart = alles setzen |
-| POST    | `/api/pieces/:id/move`    | Ebene wechseln (umsortieren)               |
-| POST    | `/api/pieces/bulk`        | Sammel-Änderung für bis zu 1000 ids        |
-| DELETE  | `/api/pieces/:id`         | ins Archiv (**kein** echtes Löschen)       |
-| POST    | `/api/pieces/:id/restore` | aus dem Archiv zurückholen                 |
-| POST    | `/api/mass/upload`        | Massen-Upload (multipart `files` oder JSON `items`) |
-| GET     | `/api/collections`        | Sammlungen mit Zählern                     |
-| POST    | `/api/collections`        | Sammlung anlegen/beschreiben               |
-| PUT     | `/api/collections/:id`    | umbenennen                                 |
-| DELETE  | `/api/collections/:id`    | Sammlung entfernen (Stücke bleiben)        |
-| GET     | `/api/stats`              | Zahlen pro Ebene                           |
-| GET     | `/api/categories`         | alle Kategorien                            |
-| POST    | `/api/categories`         | Kategorie anlegen/umfärben                 |
-| DELETE  | `/api/categories/:name`   | Kategorie entfernen                        |
-| GET     | `/api/archive`            | Archiv                                     |
-| GET     | `/api/wishes`             | offene Wünsche                             |
-| POST    | `/api/wishes`             | Wunsch einreichen (öffentlich)             |
-| GET     | `/api/whoami`             | prüft Session/Token                        |
-| GET/POST/DELETE | `/api/admin/tokens` | API-Tokens verwalten (Admin)             |
+| Method | Path                      | Purpose                                      |
+|-------:|---------------------------|-----------------------------------------------|
+| GET    | `/api/pieces`             | overview; `?storage=selected\|mass\|all`, `?q=`, `?limit=`, `?offset=` |
+| GET    | `/api/pieces/:id`         | a single sheet with all its metadata          |
+| GET    | `/api/pieces/:id/pdf`     | serve the PDF (`?dl=1` = download)            |
+| POST   | `/api/pieces`             | create (JSON with `pdf_base64`, or multipart) |
+| PUT    | `/api/pieces/:id`         | edit; JSON = partial update, multipart = set everything |
+| POST   | `/api/pieces/:id/move`    | switch tier, either direction                 |
+| POST   | `/api/pieces/bulk`        | bulk change for up to 1000 ids                |
+| DELETE | `/api/pieces/:id`         | move to the archive (**not** a real delete)   |
+| POST   | `/api/pieces/:id/restore` | bring it back from the archive                |
+| POST   | `/api/mass/upload`        | bulk upload (multipart `files` or JSON `items`) |
+| GET    | `/api/archive`            | the archive                                   |
+| GET    | `/api/stats`              | counts per tier                               |
+| GET    | `/api/categories`         | all categories                                |
+| POST   | `/api/categories`         | create a category / change its colour         |
+| DELETE | `/api/categories/:name`   | remove a category                             |
+| GET    | `/api/whoami`             | check a session or token                      |
+| GET/POST/DELETE | `/api/admin/tokens` | manage API tokens (admin)                |
 
-**Zugriff:** Lesen von Übersicht, Metadaten, Sammlungen, Kategorien und Zahlen
-ist öffentlich. **Die PDFs selbst und alles Schreibende** brauchen Login oder
-API-Token.
+**Access:** reading the overview, metadata, categories and counts is public.
+**The PDFs themselves and everything that writes** need a login or an API token.
 
-## Lokal ohne Docker (Entwicklung)
+## Hosting behind a Cloudflare tunnel
+
+No tunnel container is shipped — an existing `cloudflared` is reused. In
+**Cloudflare Zero Trust → Networks → Tunnels → <tunnel> → Public Hostnames**
+add a route pointing at `http://<host-ip>:8567` (or `http://web:3000` if both
+containers share a Docker network). DNS and HTTPS are created automatically,
+so no port forwarding is needed.
+
+Note: Cloudflare answers the default user agents of `urllib` and
+`python-requests` with **HTTP 403**. Scripts hitting the API through the tunnel
+should send a normal browser user agent; `curl` works as is.
+
+## Local development without Docker
 
 ```bash
-# Postgres muss laufen und erreichbar sein
+# Postgres must be running and reachable
 cd backend
-export PGHOST=localhost SEED_DIR=../seed-pdfs FRONTEND_DIR=../frontend
+export PGHOST=localhost FRONTEND_DIR=../frontend
 go run .
 ```
 
-## Datenpersistenz (wichtig)
+## Data safety
 
-Alle Daten liegen im **Named Volume `pgdata`** auf dem Host. Sie überleben:
-
-- `git push` / Neu-Deploy / `docker compose up --build` (Image wird neu gebaut,
-  **die DB bleibt unangetastet**),
-- `docker compose restart` / Serverneustart.
-
-Migrationen sind rein additiv (`CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`) –
-es wird **nie** etwas gelöscht oder zurückgesetzt. „Löschen" in der App = **Archiv**.
-
-**Es gehen keine Noten verloren.** Konkret:
-
-- Kein Endpunkt löscht ein Stück mit PDF. `DELETE /api/pieces/:id` setzt nur
-  `archived = true`; zurück geht es über `/restore`.
-- Umsortieren (`/move`, `/bulk`) ändert nur `storage`, Kategorien und Sammlung –
-  die PDF-Bytes werden dabei nie angefasst.
-- Eine Sammlung zu löschen setzt bei den Stücken nur `collection_id = NULL`.
-- Beim Massen-Upload werden Duplikate **übersprungen**, nie überschrieben.
-- Ein PDF wird nur ersetzt, wenn man beim Bearbeiten ausdrücklich ein neues
-  hochlädt, bzw. entfernt, wenn man „Vorhandenes PDF entfernen" ankreuzt.
-- Für jedes PDF werden Größe und SHA-256 mitgeführt – damit lässt sich jederzeit
-  prüfen, ob die Bytes unverändert sind.
+All data lives in the **named volume `pgdata`** on the host. It survives
+`git push`, re-deploys, `docker compose up --build`, `docker compose restart`
+and host reboots.
 
 ```bash
-docker compose down          # stoppt Container, Daten bleiben
-docker compose down -v       # ⚠️ NUR das löscht die Datenbank – niemals aus Versehen!
+docker compose down          # stops the containers, data stays
+docker compose down -v       # ONLY this deletes the database — never by accident!
 ```
 
-Für Backups: `docker compose exec db pg_dump -U piano piano > backup.sql`
+Backup: `docker compose exec db pg_dump -U piano piano > backup.sql`
+
+**No sheet is ever lost.** Concretely:
+
+- **No endpoint deletes a piece.** `DELETE /api/pieces/:id` only sets
+  `archived = true`; `/restore` brings it back.
+- Moving between tiers (`/move`, `/bulk`) only changes `storage` and
+  categories — the PDF bytes are never touched.
+- Bulk upload **skips** duplicates instead of overwriting them.
+- A PDF is only replaced when you explicitly upload a new one while editing,
+  and only removed when you tick "Remove the existing PDF".
+- Removing a category deletes only the category itself; the pieces keep their
+  category names.
+- Every PDF carries its size and SHA-256, so you can verify at any time that
+  the bytes are unchanged.
+
+Migrations are strictly additive (`CREATE TABLE IF NOT EXISTS`,
+`ADD COLUMN IF NOT EXISTS`) and never drop or reset anything. Columns of
+features that were removed again (wishes, collections) are deliberately left
+in the database rather than dropped.

@@ -7,9 +7,27 @@
  *    - real full screen (Fullscreen API), the HUD fades out
  * =================================================================== */
 
-import * as pdfjsLib from "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.7.76/build/pdf.min.mjs";
-pdfjsLib.GlobalWorkerOptions.workerSrc =
-  "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.7.76/build/pdf.worker.min.mjs";
+/* PDF.js is ~340 KB and used to be a static import, so every single page
+   load fetched it from the CDN - even for visitors who never open a sheet.
+   It is now pulled in the first time piano mode actually opens. */
+const PDFJS_BASE = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.7.76/build/";
+let pdfjsLib = null;
+let pdfjsLoading = null;
+
+function loadPdfjs() {
+  if (pdfjsLib) return Promise.resolve(pdfjsLib);
+  if (!pdfjsLoading) {
+    pdfjsLoading = import(PDFJS_BASE + "pdf.min.mjs").then((mod) => {
+      mod.GlobalWorkerOptions.workerSrc = PDFJS_BASE + "pdf.worker.min.mjs";
+      pdfjsLib = mod;
+      return mod;
+    }).catch((err) => {
+      pdfjsLoading = null; // allow a retry on the next open
+      throw err;
+    });
+  }
+  return pdfjsLoading;
+}
 
 const overlay  = document.getElementById("piano");
 const canvas   = document.getElementById("piano-canvas");
@@ -30,13 +48,13 @@ let curUrl   = null;   // source of the PDF currently loaded
 let open     = false;  // is piano mode visible?
 let hudTimer = null;
 
-/* ---------- Öffnen ---------- */
+/* ---------- Opening ---------- */
 async function openPiano(piece) {
   if (!piece || !piece.pdf) return;
 
   overlay.hidden = false;
   open = true;
-  document.body.style.overflow = "hidden";
+  ScrollLock.lock("piano");
   titleEl.textContent = piece.title;
   requestFullscreen();
   showHud();
@@ -47,7 +65,9 @@ async function openPiano(piece) {
     pdfDoc = null;
     curUrl = piece.pdf;
     try {
-      pdfDoc = await pdfjsLib.getDocument(piece.pdf).promise;
+      const lib = await loadPdfjs();
+      if (!open) return;            // closed again while the library loaded
+      pdfDoc = await lib.getDocument(piece.pdf).promise;
     } catch (err) {
       loading.textContent = "Could not load the PDF.";
       console.error("Piano Mode:", err);
@@ -137,7 +157,10 @@ function closePiano() {
   if (!open) return;
   open = false;
   overlay.hidden = true;
-  document.body.style.overflow = "hidden"; // Viewer dahinter bleibt offen
+  // Only release OUR lock. If the preview is still open behind us it keeps
+  // its own lock, so the page stays locked; if piano mode was opened
+  // straight from a card, the page becomes scrollable again right here.
+  ScrollLock.unlock("piano");
   exitFullscreen();
 }
 
@@ -161,7 +184,7 @@ window.addEventListener("keydown", (e) => {
   else if (e.key === "Escape") { e.preventDefault(); closePiano(); }
 });
 
-// HUD bei Mausbewegung kurz zeigen
+// Briefly show the HUD on mouse movement
 overlay.addEventListener("mousemove", () => { if (open) showHud(); });
 
 // When the user leaves system full screen, close piano mode

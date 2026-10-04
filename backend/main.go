@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v2/middleware/compress"
+	"github.com/gofiber/fiber/v2/middleware/etag"
 )
 
 func main() {
@@ -39,12 +41,32 @@ func main() {
 		WriteTimeout: 10 * time.Minute,
 	})
 
-	// No caching for HTML/JS/CSS -> updates show up right after a deploy
+	// Compress text responses. The sheet list alone is ~80 KB of JSON, and
+	// the CSS/JS add another ~70 KB; gzip cuts that by roughly 4x, which is
+	// what you feel over a slow tunnel. PDFs are already compressed, so
+	// running them through gzip would only burn CPU.
+	app.Use(compress.New(compress.Config{
+		Level: compress.LevelDefault,
+		Next: func(c *fiber.Ctx) bool {
+			return strings.HasSuffix(c.Path(), "/pdf")
+		},
+	}))
+
+	// ETags for the frontend files (not for /api - PDFs carry their own ETag
+	// and the JSON changes constantly).
+	app.Use(etag.New(etag.Config{
+		Next: func(c *fiber.Ctx) bool { return strings.HasPrefix(c.Path(), "/api") },
+	}))
+
+	// HTML/JS/CSS must never be served stale, so a deploy is visible at once.
+	// "no-cache" means "revalidate before using", NOT "do not store" - combined
+	// with the ETag above an unchanged file comes back as an empty 304 instead
+	// of being downloaded again on every single page load.
 	app.Use(func(c *fiber.Ctx) error {
 		p := c.Path()
 		if p == "/" || strings.HasSuffix(p, ".html") ||
 			strings.HasSuffix(p, ".js") || strings.HasSuffix(p, ".css") {
-			c.Set("Cache-Control", "no-cache, no-store, must-revalidate")
+			c.Set("Cache-Control", "no-cache")
 		}
 		return c.Next()
 	})

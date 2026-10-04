@@ -57,12 +57,12 @@ function openAuth() {
   authUser.value = "";
   authPass.value = "";
   authEl.hidden = false;
-  document.body.style.overflow = "hidden";
+  ScrollLock.lock("auth");
   authUser.focus();
 }
 function closeAuth() {
   authEl.hidden = true;
-  document.body.style.overflow = "";
+  ScrollLock.unlock("auth");
 }
 window.openAuth = openAuth;
 
@@ -311,13 +311,13 @@ tokenAdd.addEventListener("click", async () => {
 
 function openAdmin() {
   adminModal.hidden = false;
-  document.body.style.overflow = "hidden";
+  ScrollLock.lock("admin");
   tokenFresh.hidden = true;
   setAdminTab("users");
 }
 function closeAdmin() {
   adminModal.hidden = true;
-  document.body.style.overflow = "";
+  ScrollLock.unlock("admin");
 }
 adminBtn.addEventListener("click", openAdmin);
 adminClose.addEventListener("click", closeAdmin);

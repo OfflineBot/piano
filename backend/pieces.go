@@ -389,24 +389,28 @@ func getPiece(c *fiber.Ctx) error {
 	return c.JSON(p)
 }
 
+// Serving a PDF happens in two steps on purpose: first the cheap metadata
+// query, then the blob. With a matching If-None-Match we answer 304 and
+// never touch the BYTEA column at all - so re-opening a sheet costs one
+// small round trip instead of re-sending megabytes.
 func getPDF(c *fiber.Ctx) error {
 	id, err := strconv.Atoi(c.Params("id"))
 	if err != nil {
 		return c.Status(400).SendString("invalid id")
 	}
-	var data []byte
-	var fname, mime *string
-	err = pool.QueryRow(c.UserContext(),
-		"SELECT pdf_data, pdf_filename, pdf_mime FROM pieces WHERE id = $1", id).
-		Scan(&data, &fname, &mime)
-	if err != nil || data == nil {
+
+	var sum, fname, mime *string
+	var hasPDF bool
+	if err := pool.QueryRow(c.UserContext(),
+		`SELECT pdf_sha256, pdf_filename, pdf_mime, pdf_data IS NOT NULL
+		 FROM pieces WHERE id = $1`, id).Scan(&sum, &fname, &mime, &hasPDF); err != nil || !hasPDF {
 		return c.Status(404).SendString("no PDF available")
 	}
+
 	ct := "application/pdf"
 	if mime != nil && *mime != "" {
 		ct = *mime
 	}
-	c.Set("Content-Type", ct)
 	disp := "inline"
 	if c.Query("dl") != "" {
 		disp = "attachment"
@@ -415,8 +419,38 @@ func getPDF(c *fiber.Ctx) error {
 	if fname != nil && *fname != "" {
 		name = sanitize(*fname)
 	}
+
+	// The content hash is a perfect ETag: it changes exactly when the PDF does.
+	if sum != nil && *sum != "" {
+		etag := `"` + *sum + `"`
+		c.Set("ETag", etag)
+		// private: these are behind a login and must not land in shared caches.
+		c.Set("Cache-Control", "private, max-age=86400, must-revalidate")
+		if match := c.Get("If-None-Match"); match != "" && etagMatches(match, etag) {
+			return c.SendStatus(fiber.StatusNotModified)
+		}
+	}
+
+	var data []byte
+	if err := pool.QueryRow(c.UserContext(),
+		"SELECT pdf_data FROM pieces WHERE id = $1", id).Scan(&data); err != nil || data == nil {
+		return c.Status(404).SendString("no PDF available")
+	}
+
+	c.Set("Content-Type", ct)
 	c.Set("Content-Disposition", disp+`; filename="`+name+`"`)
 	return c.Send(data)
+}
+
+// If-None-Match may carry a list and weak validators ("W/" prefix).
+func etagMatches(header, etag string) bool {
+	for _, part := range strings.Split(header, ",") {
+		p := strings.TrimSpace(part)
+		if p == "*" || p == etag || strings.TrimPrefix(p, "W/") == etag {
+			return true
+		}
+	}
+	return false
 }
 
 // ---------------- Writing ----------------

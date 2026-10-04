@@ -116,7 +116,9 @@ const TIER_LABEL = { selected: "Selected", mass: "Bulk storage" };
 let activeFilters = new Set();
 let query = "";
 let PIECES = [];
+let PIECE_BY_ID = new Map();   // for the delegated grid handlers
 let selection = new Set();
+let VISIBLE = [];          // result of the last getVisiblePieces()
 let view = "selected";     // all | selected | mass | archive
 let currentUser = null;    // set by auth.js
 
@@ -195,7 +197,7 @@ function piecesUrl() {
   return "/api/pieces?storage=" + view;
 }
 
-async function loadPieces() {
+async function loadPieces(skipRender) {
   try {
     const res = await fetch(piecesUrl());
     if (!res.ok) throw new Error("HTTP " + res.status);
@@ -204,10 +206,11 @@ async function loadPieces() {
     console.error("could not load sheets:", err);
     PIECES = [];
   }
+  PIECE_BY_ID = new Map(PIECES.map((p) => [p.id, p]));
   // Drop selections that are no longer on screen
   const visible = new Set(PIECES.map((p) => p.id));
   selection.forEach((id) => { if (!visible.has(id)) selection.delete(id); });
-  render();
+  if (!skipRender) render();
 }
 
 async function loadStats() {
@@ -243,7 +246,7 @@ function toggleCat(cat) {
   activeFilters.has(cat) ? activeFilters.delete(cat) : activeFilters.add(cat);
   setItemState(catItems.get(cat), activeFilters.has(cat));
   filterReset.hidden = activeFilters.size === 0;
-  render();
+  scheduleRender();
 }
 
 function buildFilters() {
@@ -375,10 +378,13 @@ function makeCard(piece) {
   const card = document.createElement("article");
   card.className = "card" + (owned ? "" : " dim") +
     (selection.has(piece.id) ? " picked" : "");
+  card.dataset.id = piece.id;
   card.tabIndex = 0;
   card.setAttribute("role", "button");
 
-  // Multi-select: available in every view once signed in
+  // Multi-select: available in every view once signed in.
+  // The handlers live on the grid (see wireGrid) - with up to a few hundred
+  // cards, per-card listeners were the single biggest cost of a re-render.
   if (isAuthed()) {
     const pick = document.createElement("label");
     pick.className = "card-pick";
@@ -386,13 +392,6 @@ function makeCard(piece) {
     box.type = "checkbox";
     box.checked = selection.has(piece.id);
     box.setAttribute("aria-label", `Select "${piece.title}"`);
-    box.addEventListener("click", (e) => e.stopPropagation());
-    box.addEventListener("change", () => {
-      box.checked ? selection.add(piece.id) : selection.delete(piece.id);
-      card.classList.toggle("picked", box.checked);
-      updateBulkbar();
-      syncSelectAll();
-    });
     pick.appendChild(box);
     card.appendChild(pick);
   }
@@ -408,7 +407,7 @@ function makeCard(piece) {
   if (piece.composer || piece.arranger) {
     const by = document.createElement("p");
     by.className = "card-by";
-    by.textContent = [piece.composer, piece.arranger].filter(Boolean).join(" · ");
+    by.textContent = [piece.composer, piece.arranger].filter(Boolean).join(" \u00b7 ");
     body.appendChild(by);
   }
 
@@ -433,15 +432,21 @@ function makeCard(piece) {
 
   const actions = document.createElement("div");
   actions.className = "card-actions";
+  const act = (label, title, action, cls) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "act-btn" + (cls ? " " + cls : "");
+    b.textContent = label;
+    b.title = title;
+    b.dataset.act = action;
+    return b;
+  };
   if (view === "archive" && isAuthed()) {
-    actions.appendChild(textBtn("act-btn", "Restore", "Restore from the archive",
-      () => restorePieceClient(piece)));
+    actions.appendChild(act("Restore", "Restore from the archive", "restore"));
   } else if (owned && isAuthed()) {
-    actions.appendChild(textBtn("act-btn act-play", "Play", "Piano mode",
-      () => openPiano(piece)));
+    actions.appendChild(act("Play", "Piano mode", "play", "act-play"));
   } else if (owned && !isAuthed()) {
-    actions.appendChild(textBtn("act-btn", "Sign in", "Sign in to view the sheet",
-      () => window.openAuth && window.openAuth()));
+    actions.appendChild(act("Sign in", "Sign in to view the sheet", "signin"));
   } else {
     const note = document.createElement("span");
     note.className = "card-note";
@@ -450,24 +455,66 @@ function makeCard(piece) {
   }
   card.appendChild(actions);
 
-  const activate = () => openDetail(piece);
-  card.addEventListener("click", activate);
-  card.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activate(); }
-  });
   return card;
+}
+
+/* One set of handlers for the whole grid instead of a handful per card. */
+function wireGrid() {
+  const pieceOf = (el) => {
+    const card = el.closest(".card");
+    return card ? PIECE_BY_ID.get(Number(card.dataset.id)) : null;
+  };
+
+  grid.addEventListener("click", (e) => {
+    const piece = pieceOf(e.target);
+    if (!piece) return;
+    if (e.target.closest(".card-pick")) return;   // handled by "change"
+    const btn = e.target.closest("[data-act]");
+    if (btn) {
+      e.stopPropagation();
+      if (btn.dataset.act === "play") openPiano(piece);
+      else if (btn.dataset.act === "restore") restorePieceClient(piece);
+      else if (btn.dataset.act === "signin") window.openAuth && window.openAuth();
+      return;
+    }
+    openDetail(piece);
+  });
+
+  grid.addEventListener("change", (e) => {
+    const box = e.target;
+    if (!box.matches(".card-pick input")) return;
+    const piece = pieceOf(box);
+    if (!piece) return;
+    box.checked ? selection.add(piece.id) : selection.delete(piece.id);
+    box.closest(".card").classList.toggle("picked", box.checked);
+    updateBulkbar();
+    syncSelectAll();
+  });
+
+  grid.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    if (!e.target.classList.contains("card")) return;
+    const piece = pieceOf(e.target);
+    if (!piece) return;
+    e.preventDefault();
+    openDetail(piece);
+  });
 }
 
 function render() {
   const pieces = getVisiblePieces();
+  VISIBLE = pieces;
 
-  grid.innerHTML = "";
-  pieces.forEach((p) => grid.appendChild(makeCard(p)));
+  // Build off-document, then swap in once: a single layout pass instead of
+  // one per card.
+  const frag = document.createDocumentFragment();
+  pieces.forEach((p) => frag.appendChild(makeCard(p)));
+  grid.replaceChildren(frag);
 
   emptyEl.hidden = pieces.length > 0;
   emptyEl.textContent =
     view === "archive" ? "The archive is empty." :
-    view === "mass"    ? "Bulk storage is empty - use “Bulk upload” to add a collection." :
+    view === "mass"    ? "Bulk storage is empty - use \u201cBulk upload\u201d to add a collection." :
                          "No sheets found.";
 
   const noun = plural(pieces.length, "sheet", "sheets");
@@ -484,15 +531,16 @@ function render() {
   updateBulkbar();
 }
 
+/* Never rebuild the grid more than once per frame. */
+const scheduleRender = rafThrottle(render);
+
 function syncSelectAll() {
-  const pieces = getVisiblePieces();
-  selectAllBox.checked = pieces.length > 0 && pieces.every((p) => selection.has(p.id));
+  selectAllBox.checked = VISIBLE.length > 0 && VISIBLE.every((p) => selection.has(p.id));
 }
 
 selectAllBox.addEventListener("change", () => {
-  const pieces = getVisiblePieces();
-  if (selectAllBox.checked) pieces.forEach((p) => selection.add(p.id));
-  else pieces.forEach((p) => selection.delete(p.id));
+  if (selectAllBox.checked) VISIBLE.forEach((p) => selection.add(p.id));
+  else VISIBLE.forEach((p) => selection.delete(p.id));
   render();
 });
 
@@ -523,10 +571,15 @@ async function bulkUpdate(body, successMsg) {
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
     selection.clear();
-    await loadCategories();
-    buildFilters();
-    await loadPieces();
-    loadStats();
+    // Categories only change when the action touched them.
+    const touchedCats = !!(body.add_categories || body.remove_categories || body.set_categories);
+    await Promise.all([
+      loadPieces(true),
+      loadStats(),
+      touchedCats ? loadCategories() : Promise.resolve(),
+    ]);
+    if (touchedCats) buildFilters();
+    render();
     showToast(successMsg.replace("{n}", plural(data.updated, "sheet", "sheets")));
   } catch (err) {
     console.error(err);
@@ -672,12 +725,12 @@ function openDetail(piece) {
   }
 
   detailModal.hidden = false;
-  document.body.style.overflow = "hidden";
+  ScrollLock.lock("detail");
 }
 
 function closeDetail() {
   detailModal.hidden = true;
-  document.body.style.overflow = "";
+  ScrollLock.unlock("detail");
 }
 detailClose.addEventListener("click", closeDetail);
 detailModal.addEventListener("click", (e) => { if (e.target === detailModal) closeDetail(); });
@@ -735,12 +788,12 @@ function openModal(piece) {
   removePdfChk.checked = false;
   addError.hidden = true;
   addModal.hidden = false;
-  document.body.style.overflow = "hidden";
+  ScrollLock.lock("form");
   addTitleEl.focus();
 }
 function closeModal() {
   addModal.hidden = true;
-  document.body.style.overflow = "";
+  ScrollLock.unlock("form");
   editingId = null;
 }
 function showModalError(msg) { addError.textContent = msg; addError.hidden = false; }
@@ -789,10 +842,9 @@ async function submitModal(e) {
     const res = await fetch(url, { method: editingId ? "PUT" : "POST", body: fd });
     if (!res.ok) throw new Error("HTTP " + res.status);
     closeModal();
-    await loadCategories();
+    await Promise.all([loadCategories(), loadPieces(true), loadStats()]);
     buildFilters();
-    await loadPieces();
-    loadStats();
+    render();
   } catch (err) {
     showModalError("Saving failed. Please try again.");
   } finally {
@@ -862,11 +914,11 @@ function openMassModal() {
   massError.hidden = true;
   massSubmit.disabled = false;
   massModal.hidden = false;
-  document.body.style.overflow = "hidden";
+  ScrollLock.lock("bulk-upload");
 }
 function closeMassModal() {
   massModal.hidden = true;
-  document.body.style.overflow = "";
+  ScrollLock.unlock("bulk-upload");
 }
 
 massFiles.addEventListener("change", () => {
@@ -924,8 +976,8 @@ massForm.addEventListener("submit", async (e) => {
   renderMassReport(details);
   massSubmit.disabled = false;
 
-  await loadPieces();
-  loadStats();
+  await Promise.all([loadPieces(true), loadStats()]);
+  render();
   if (totals.created > 0 && view !== massStorage) setView(massStorage);
   showToast(`Bulk upload: ${totals.created} new, ${totals.skipped} skipped.`);
 });
@@ -975,7 +1027,7 @@ function openViewer(piece) {
     vSource.hidden = true;
   }
   viewer.hidden = false;
-  document.body.style.overflow = "hidden";
+  ScrollLock.lock("viewer");
   viewerOpen = true;
   history.pushState({ viewer: true }, "");
 }
@@ -983,7 +1035,7 @@ function closeViewer(fromPop) {
   if (!viewerOpen) return;
   viewer.hidden = true;
   vFrame.src = "about:blank";
-  document.body.style.overflow = "";
+  ScrollLock.unlock("viewer");
   viewerOpen = false;
   if (!fromPop && history.state && history.state.viewer) history.back();
 }
@@ -992,8 +1044,11 @@ vPiano.addEventListener("click", () => { if (currentPiece) openPiano(currentPiec
 window.addEventListener("popstate", () => { if (viewerOpen) closeViewer(true); });
 window.addEventListener("keydown", (e) => { if (e.key === "Escape" && viewerOpen) closeViewer(false); });
 
-/* ---------- Search ---------- */
-searchEl.addEventListener("input", () => { query = searchEl.value; render(); });
+/* ---------- Search ----------
+   Debounced: typing a word used to rebuild every card once per keystroke. */
+const applySearch = debounce(() => { query = searchEl.value.trim(); render(); }, 120);
+searchEl.addEventListener("input", applySearch);
+searchEl.addEventListener("search", () => { query = searchEl.value.trim(); render(); });
 
 /* ===================================================================
  *  Auth state (called by auth.js)
@@ -1013,10 +1068,12 @@ window.applyAuth = applyAuth;
  *  Start - load the public data (visible without a login too)
  * =================================================================== */
 async function boot() {
+  wireGrid();
   setupModal();
-  await loadCategories();
+  // One round trip instead of three in a row - over the tunnel that is the
+  // difference between "instant" and a noticeable wait.
+  await Promise.all([loadCategories(), loadPieces(true), loadStats()]);
   buildFilters();
-  await loadPieces();
-  loadStats();
+  render();
 }
 boot();

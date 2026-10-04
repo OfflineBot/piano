@@ -19,6 +19,11 @@
 /* the hidden attribute must always beat display:flex/inline-flex etc. */
 [hidden] { display: none !important; }
 
+/* Set by ScrollLock (ui.js) while any overlay is open. Using a class keeps
+   a single owner for the page scroll - overlays can no longer fight over
+   body.style.overflow and leave the page stuck. */
+body.no-scroll { overflow: hidden; }
+
 html, body { margin: 0; padding: 0; }
 
 body {
@@ -34,8 +39,10 @@ body {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: rgba(15, 17, 21, 0.85);
-  backdrop-filter: blur(10px);
+  /* Solid instead of translucent + backdrop-filter: a blurred sticky bar
+     has to be re-composited on every scroll frame, which is the main
+     source of scroll stutter on tablets. Visually near-identical. */
+  background: var(--bg);
   border-bottom: 1px solid var(--border);
 }
 
@@ -583,8 +590,9 @@ main {
   justify-content: center;
   padding: 40px 16px;
   overflow-y: auto;
-  background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(2px);
+  overscroll-behavior: contain;      /* no scroll chaining to the page */
+  -webkit-overflow-scrolling: touch; /* momentum scrolling on tablets */
+  background: rgba(0, 0, 0, 0.72);
 }
 .modal[hidden] { display: none; }
 .modal-card {
@@ -908,6 +916,13 @@ main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
 .card-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
 .card-actions { display: flex; gap: 8px; padding: 0 14px 14px; align-items: center; justify-content: flex-end; }
 
+/* Let the browser skip laying out and painting cards that are off screen.
+   contain-intrinsic-size keeps the scrollbar honest while they are skipped. */
+.card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 190px;
+}
+
 /* Sheets without a PDF: greyed out rather than red */
 .card.dim { opacity: 0.5; }
 .card.dim:hover { opacity: 0.8; border-color: var(--border); box-shadow: none; }
@@ -1147,7 +1162,8 @@ main { max-width: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; }
 .card.picked:hover { border-color: var(--accent); }
 
 /* --- Extra info on the card --- */
-.card-title { margin: 0; }
+/* Keep the title clear of the select checkbox in the top right corner. */
+.card-title { margin: 0; padding-right: 26px; }
 .card-by {
   margin: -4px 0 0;
   font-size: 0.82rem;

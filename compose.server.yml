@@ -1,0 +1,49 @@
+# Production setup for the NixOS homelab (homelab.sites in the nix config).
+#
+# No cloudflared here: the host's own tunnel and nginx carry the traffic and
+# reach the app on 127.0.0.1:19280.
+#
+# Expected on the host:
+#   /run/secrets/piano-env   ADMIN_USERNAME, ADMIN_PASSWORD
+#                            (the password is applied on every start)
+#
+# The source is read from the nix store, so nothing in this file writes to
+# the project directory: all data lives in the pgdata volume. The database
+# is only reachable inside this project's network.
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: piano
+      POSTGRES_PASSWORD: piano
+      POSTGRES_DB: piano
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U piano -d piano"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  web:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    env_file: /run/secrets/piano-env
+    environment:
+      PGHOST: db
+      PGUSER: piano
+      PGPASSWORD: piano
+      PGDATABASE: piano
+      FRONTEND_DIR: /frontend
+    ports:
+      - "127.0.0.1:19280:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
